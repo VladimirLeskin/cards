@@ -19,8 +19,7 @@ describe("Анатомический парк", () => {
     expect(core?.effects?.some((block) => block.trigger === "onTurnStart")).toBe(true);
     expect(anatomyParkModule.config.cards.find((card) => card.id === "ap-intern")?.stays).toBe(true);
 
-    const match = createEngine([anatomyParkModule]).createMatch({
-      gameId: "anatomy-park",
+    const match = createEngine(anatomyParkModule).createMatch({
       seed: 21,
       players: [
         { name: "Раз", controller: "ai" },

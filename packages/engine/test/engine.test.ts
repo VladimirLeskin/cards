@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Match } from "../src/core/match";
-import { validateModule } from "../src/core/validate";
+import { createEngine, Match, validateModule } from "../src";
 import { rngFromSeed, shuffleInPlace } from "../src/core/rng";
 import { fixtureGame } from "./fixture";
 
@@ -19,7 +18,6 @@ describe("колода и сид", () => {
 describe("партия", () => {
   it("даёт руку, ряд рынка и первую локацию", () => {
     const match = Match.create(fixtureGame(), {
-      gameId: "fixture",
       seed: 1,
       players: [{ name: "Ада", controller: "human", heroId: "ada" }],
     });
@@ -38,7 +36,7 @@ describe("партия", () => {
       fixtureGame((config) => {
         config.cards.find((card) => card.id === "gate")!.health = 3;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const hand = [...match.getState().players.p1!.zones.hand];
     for (const instanceId of hand.slice(0, 3)) {
@@ -60,7 +58,7 @@ describe("партия", () => {
         config.heroes[0]!.startingDeck = [{ definitionId: "purse", count: 5 }];
         config.cards.find((card) => card.id === "gate")!.health = 30;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const before = match.getState();
     const marketId = before.board.market.row[0]!;
@@ -85,7 +83,6 @@ describe("партия", () => {
 
   it("не принимает ход чужого игрока", () => {
     const match = Match.create(fixtureGame(), {
-      gameId: "fixture",
       seed: 2,
       players: [
         { name: "Ада", controller: "human", heroId: "ada" },
@@ -111,7 +108,7 @@ describe("партия", () => {
         config.cards.find((card) => card.id === "gate")!.health = 5;
         config.cards.find((card) => card.id === "gate")!.enemyCount = 1;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     expect(match.submit({ type: "acknowledge", playerId: "p1" }).ok).toBe(true);
     const hand = [...match.getState().players.p1!.zones.hand];
@@ -158,7 +155,7 @@ describe("партия", () => {
         ];
         config.cards.find((card) => card.id === "gate")!.health = 30;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const allyId = match
       .getState()
@@ -185,7 +182,6 @@ describe("партия", () => {
         config.mechanics.handSize = 5;
       }),
       {
-        gameId: "fixture",
         seed: 4,
         players: [
           { name: "Ада", controller: "human", heroId: "ada" },
@@ -204,18 +200,28 @@ describe("партия", () => {
   });
 
   it("сохраняет партию и продолжает с того же места", () => {
-    const module = fixtureGame();
-    const match = Match.create(module, {
-      gameId: "fixture",
+    const engine = createEngine(fixtureGame());
+    const match = engine.createMatch({
       seed: 5,
       players: [{ name: "Ада", controller: "human", heroId: "ada" }],
     });
     const card = match.getState().players.p1!.zones.hand[0]!;
     expect(match.submit({ type: "playCard", playerId: "p1", instanceId: card }).ok).toBe(true);
-    const restored = Match.restore(match.serialize(), module);
+    const restored = engine.restoreMatch(match.serialize());
     expect(restored.getState()).toEqual(match.getState());
     expect(restored.submit({ type: "endTurn", playerId: "p1" }).ok).toBe(true);
     expect(restored.getState().turn).toBe(2);
+  });
+
+  it("не восстанавливает снимок другой игры", () => {
+    const match = createEngine(fixtureGame()).createMatch({
+      players: [{ name: "Ада", controller: "human" }],
+    });
+    const otherGame = fixtureGame((config) => {
+      config.id = "other";
+    });
+    const engine = createEngine(otherGame);
+    expect(() => engine.restoreMatch(match.serialize())).toThrow("Снимок партии не подходит к этой игре");
   });
 
   it("останавливается на выборе человека и принимает ответ", () => {
@@ -224,7 +230,7 @@ describe("партия", () => {
         config.mechanics.eventsPerTurn = 1;
         config.piles.events = ["fork"];
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const pending = match.getState().pending;
     expect(pending?.prompt).toBe("Что берём?");
@@ -245,7 +251,7 @@ describe("партия", () => {
         config.mechanics.emptyEventDeck = "lose";
         config.piles.events = [];
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     expect(match.getState().status).toBe("lost");
     expect(match.getState().outcome?.reason).toBe("event-deck-empty");
@@ -259,7 +265,7 @@ describe("партия", () => {
         config.piles.events = ["ping"];
         config.cards.find((card) => card.id === "gate")!.health = 40;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     expect(match.getState().players.p1?.pools.coins).toBe(1);
     expect(match.getState().phase.step).toBe("brief");
@@ -278,7 +284,7 @@ describe("партия", () => {
         config.piles.enemies = ["brute", "brute"];
         config.cards.find((card) => card.id === "gate")!.enemyCount = 1;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     expect(match.getState().status).toBe("lost");
     expect(match.getState().outcome?.reason).toBe("locations-overrun");
@@ -294,7 +300,6 @@ describe("партия", () => {
         });
       }),
       {
-        gameId: "fixture",
         seed: 1,
         players: [
           { name: "Ада", controller: "human", heroId: "ada" },
@@ -351,7 +356,7 @@ describe("партия", () => {
           },
         },
       ),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const hand = match.getState().players.p1!.zones.hand[0]!;
     expect(match.submit({ type: "playCard", playerId: "p1", instanceId: hand }).ok).toBe(true);
@@ -372,7 +377,7 @@ describe("партия", () => {
         config.piles.enemies = ["brute"];
         config.cards.find((card) => card.id === "gate")!.enemyCount = 1;
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     const state = match.getState();
     expect(state.phase).toMatchObject({ id: "threat", step: "brief" });
@@ -405,7 +410,7 @@ describe("партия", () => {
         config.mechanics.eventsPerTurn = 1;
         config.piles.events = ["boom"];
       }),
-      { gameId: "fixture", seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
+      { seed: 1, players: [{ name: "Ада", controller: "human", heroId: "ada" }] },
     );
     expect(match.submit({ type: "acknowledge", playerId: "p1" }).ok).toBe(true);
     const salve = match.getState().players.p1!.zones.hand.find((id) => match.getState().cards[id]?.definitionId === "salve");
@@ -423,5 +428,6 @@ describe("партия", () => {
       config.cards[0]!.effects = [{ trigger: "onPlay", effects: [{ op: "custom", id: "missing" }] }];
     });
     expect(validateModule(module).some((error) => error.includes("missing"))).toBe(true);
+    expect(() => createEngine(module)).toThrow("нет обработчика эффекта «missing»");
   });
 });

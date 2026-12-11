@@ -18,8 +18,7 @@ describe("Битва за Хогвартс", () => {
     expect(hall?.effects?.some((block) => block.trigger === "onTurnStart")).toBe(true);
     expect(hogwartsModule.config.cards.find((card) => card.id === "hp-ally")?.stays).toBe(true);
 
-    const match = createEngine([hogwartsModule]).createMatch({
-      gameId: "hogwarts",
+    const match = createEngine(hogwartsModule).createMatch({
       seed: 21,
       players: [
         { name: "Раз", controller: "ai" },

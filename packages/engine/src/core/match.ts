@@ -43,10 +43,6 @@ export class Match {
     return this.state.matchId;
   }
 
-  get gameId(): string {
-    return this.state.configId;
-  }
-
   getState(): GameState {
     return structuredClone(this.state);
   }

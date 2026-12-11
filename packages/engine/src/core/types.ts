@@ -455,7 +455,6 @@ export interface PlayerSetup {
 }
 
 export interface CreateMatchOptions {
-  gameId: string;
   seed?: number;
   players: PlayerSetup[];
 }

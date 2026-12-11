@@ -6,7 +6,6 @@ import { fixtureGame } from "./fixture";
 describe("мультиплеер и компьютер", () => {
   it("не даёт чужому месту отправить команду", () => {
     const match = Match.create(fixtureGame(), {
-      gameId: "fixture",
       seed: 1,
       players: [
         { name: "Ада", controller: "human", heroId: "ada" },
@@ -31,7 +30,6 @@ describe("мультиплеер и компьютер", () => {
         config.cards.find((card) => card.id === "gate")!.health = 40;
       }),
       {
-        gameId: "fixture",
         seed: 9,
         players: [
           { name: "Ада", controller: "human", heroId: "ada" },
