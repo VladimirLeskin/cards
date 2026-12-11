@@ -1,9 +1,8 @@
 import { createEngine } from "@deckforge/engine";
 import { anatomyParkModule } from "./module";
 
-const engine = createEngine([anatomyParkModule]);
+const engine = createEngine(anatomyParkModule);
 const match = engine.createMatch({
-  gameId: "anatomy-park",
   seed: 11,
   players: [
     { name: "Рик", controller: "ai", heroId: "rick" },

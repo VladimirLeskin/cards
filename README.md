@@ -1,6 +1,6 @@
 # Deckforge
 
-Движок кооперативных колодостроительных игр. За образец взяты две партии одного семейства: «Гарри Поттер. Битва за Хогвартс» и «Рик и Морти. Анатомический парк».
+Движок кооперативных колодостроительных игр. Каждое приложение передаёт движку один модуль игры. С этим набором правил можно начинать и восстанавливать сколько угодно независимых партий.
 
 Общий ход такой: в начале хода открываются события и враги бьют активного героя, затем герой разыгрывает руку, тратит атаку, лечение и валюту покупки, после хода сбрасывает карты и добирает руку. Победа — пройти все локации. Поражение — потерять последнюю локацию, остаться без колоды событий или оглушить всю команду.
 
@@ -43,9 +43,10 @@ npm run dev:anatomy-park
 
 ```mermaid
 flowchart TD
-  Config[Конфиг игры] --> Engine
-  Handlers[Обработчики логики] --> Engine
-  Engine --> Match
+  Config[Конфиг игры] --> Module[GameModule]
+  Handlers[Обработчики логики] --> Module
+  Module -->|createEngine| Engine[DeckEngine]
+  Engine -->|createMatch / restoreMatch| Match
   Human[Человек] -->|Command| Session[TableSession]
   AI[ИИ] -->|тот же Command| Match
   Session --> Match
@@ -57,7 +58,7 @@ flowchart TD
 
 Эффект, которому нужен выбор, ставит партию на паузу. Ответ — команда `choose`. ИИ выбирает сам.
 
-## Две игры
+## Два независимых приложения
 
 | | Битва за Хогвартс | Анатомический парк |
 | --- | --- | --- |
@@ -75,22 +76,20 @@ flowchart TD
 Конфиг — обычный объект `GameConfig`: карты, герои, колоды, картинки, лимиты поля. Всё, что не выражается готовыми эффектами (`gain`, `draw`, `damageEnemy`, `choice`, …), вешается на `custom` и функцию в модуле.
 
 ```ts
-const registry = new GameRegistry();
-registry.register(defineModule(config, {
+const hogwartsModule = defineModule(config, {
   patronus(ctx) {
     ctx.push([{ op: "gain", resource: "attack", amount: 1 }]);
   },
-}));
-const engine = new DeckEngine(registry);
+});
+const engine = createEngine(hogwartsModule);
 ```
 
-`register` проверяет ссылки: id карт, цены, слоты врагов, картинки, наличие обработчиков.
+При создании движок проверяет ссылки на карты, цены, слоты врагов, картинки и наличие обработчиков.
 
 Партия:
 
 ```ts
-const match = createEngine([hogwartsModule]).createMatch({
-  gameId: "hogwarts",
+const match = engine.createMatch({
   seed: 1,
   players: [
     { name: "Аня", controller: "human", heroId: "harry" },
@@ -103,4 +102,4 @@ const command = view.legalActions[0]?.command;
 if (command) match.submit(command);
 ```
 
-Ведущий рассылает клиентам `view(playerId)` и список событий из `submit`. Переподключение — `serialize()` / `restoreMatch`. Клиенту полный снимок не отдают: в нём лежит порядок колод.
+Ведущий рассылает клиентам `view(playerId)` и список событий из `submit`. Для сохранения партии он вызывает `match.serialize()`, для восстановления — `engine.restoreMatch(serialized)`. Движок сверяет `configId` снимка с `config.id` своего модуля. Клиенту полный снимок не отдают: в нём лежит порядок колод.

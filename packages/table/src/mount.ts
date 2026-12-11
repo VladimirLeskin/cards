@@ -38,7 +38,7 @@ const reasons: Record<string, string> = {
 
 export function mountGame(root: HTMLElement, options: { module: GameModule; theme: TableTheme }): void {
   const { module, theme } = options;
-  const engine = createEngine([module]);
+  const engine = createEngine(module);
   const config = module.config;
   let seats: SeatDraft[] = [
     { name: "Игрок", heroId: config.heroes[0]?.id ?? "", controller: "human" },
@@ -141,7 +141,6 @@ export function mountGame(root: HTMLElement, options: { module: GameModule; them
       seats = readSeats(root);
       try {
         match = engine.createMatch({
-          gameId: config.id,
           seed: Math.floor(Math.random() * 1_000_000_000) + 1,
           players: seats.map((seat) => ({
             name: seat.name,

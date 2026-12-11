@@ -1,9 +1,8 @@
 import { createEngine } from "@deckforge/engine";
 import { hogwartsModule } from "./module";
 
-const engine = createEngine([hogwartsModule]);
+const engine = createEngine(hogwartsModule);
 const match = engine.createMatch({
-  gameId: "hogwarts",
   seed: 7,
   players: [
     { name: "Гарри", controller: "ai", heroId: "harry" },
@@ -16,7 +15,6 @@ console.log(`сид 7, ходов ${state.turn}, статус ${state.status} ($
 for (const event of state.log.slice(-6)) console.log(`  ${event.message}`);
 
 const mixed = engine.createMatch({
-  gameId: "hogwarts",
   seed: 3,
   players: [
     { name: "Игрок", controller: "human", heroId: "hermione" },
