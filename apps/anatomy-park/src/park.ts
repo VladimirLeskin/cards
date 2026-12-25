@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { Inspect, Issue } from '@deckforge/engine'
 import {
   active, advance, afterReveal, atCore, cards, damage, definition, health, ids, outcome,
@@ -7,6 +6,17 @@ import {
 import { actions, discardChoice, effectHandlers, events } from './park-rules.js'
 
 export type { ParkState } from './park-model.js'
+
+// Engine snapshots contain plain JSON. Object key order can change on a round trip,
+// whereas option order and the order of queued effects must be preserved.
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.hasOwn(b, key) && sameJson(Reflect.get(a, key), Reflect.get(b, key)))
+}
 
 function validSeat(value: unknown, issue: Issue): value is Seat {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return issue()
@@ -47,8 +57,8 @@ function checkPause(s: S, issue: Issue): boolean {
   if (opened.length !== (atCore(s) ? 2 : 1) || index < 0 || hand.length < 2 ||
       definition(s, opened[index]!).id !== 'ap-collapse') return issue('pending', 'options')
   const expected = discardChoice(s, opened[index]!)
-  if (d.prompt !== expected.prompt || !isDeepStrictEqual(d.options, expected.options)) return issue('pending')
-  return isDeepStrictEqual(s.queue, afterReveal(opened.length, index + 1)) || issue('queue')
+  if (d.prompt !== expected.prompt || !sameJson(d.options, expected.options)) return issue('pending')
+  return sameJson(s.queue, afterReveal(opened.length, index + 1)) || issue('queue')
 }
 
 function checkStock(s: S, issue: Issue) {
@@ -121,7 +131,7 @@ function validateState(s: Inspect<ParkState>, issue: Issue): s is S {
     if (!hp || !Number.isInteger(damage(s, c)) || damage(s, c) < 0 || damage(s, c) >= hp) return issue('cards', c)
   }
   if (ids(s, 'defeated').some(c => damage(s, c))) return issue('zones', 'defeated')
-  if (s.outcome?.kind === 'victory' && !isDeepStrictEqual(s.outcome.winnerIds, s.order)) return issue('outcome')
+  if (s.outcome?.kind === 'victory' && !sameJson(s.outcome.winnerIds, s.order)) return issue('outcome')
   const cleared = ids(s, 'done').some(c => definition(s, c).id === 'ap-core')
   const timedOut = s.turn.phaseId === 'cleanup' && s.turn.number === 18 * n
   const reason = s.order.every(p => health(s, p) === 0) ? 'all-stunned'
@@ -156,17 +166,24 @@ const view: ParkConfig['view'] = (s, viewerId) => {
   const open = (z: string) => ids(s, z).map(id => ({
     id, definitionId: definition(s, id).id, damage: damage(s, id),
   }))
-  const players = s.order.map(id => ({
-    id, name: s.players[id]!.name, heroId: s.heroByPlayer[id], resources: s.players[id]!.resources,
-    samplesHeld: s.tokens.sample.holders[id], hand: open(id + ':hand'), play: open(id + ':play'),
-    discard: open(id + ':discard'), deckSize: ids(s, id + ':deck').length,
-  }))
+  const players = s.order.map(id => {
+    const { name, resources } = s.players[id]!
+    return {
+      id, name, heroId: s.heroByPlayer[id]!,
+      resources: { health: resources.health!, attack: resources.attack!, samples: resources.samples!, heal: resources.heal! },
+      samplesHeld: s.tokens.sample.holders[id]!, hand: open(id + ':hand'), play: open(id + ':play'),
+      discard: open(id + ':discard'), deckSize: ids(s, id + ':deck').length,
+    }
+  })
   return {
     viewerId, players, turn: s.turn, round: 1 + Math.floor((s.turn.number - 1) / s.order.length),
     counters: s.counters, decision, supply: s.tokens.sample.supply, outcome: s.outcome, history: publicHistory(s),
     zones: { market: slots.map(z => open(z)[0] ?? null), sector: open('sector')[0] ?? null,
       parasites: open('active'), events: open('revealed'), done: open('done'), lost: open('lost'),
-      remaining: Object.fromEntries(['market', 'parasites', 'events', 'locations'].map(z => [z, ids(s, z).length])) },
+      remaining: {
+        market: ids(s, 'market').length, parasites: ids(s, 'parasites').length,
+        events: ids(s, 'events').length, locations: ids(s, 'locations').length,
+      } },
   }
 }
 

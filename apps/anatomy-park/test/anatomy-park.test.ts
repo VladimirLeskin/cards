@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 import { Game, type Action, type CreateOptions, type Snapshot } from '@deckforge/engine'
-import { parkConfig, type ParkState } from '../fixtures/park.js'
+import { parkConfig, type ParkState } from '../src/park.js'
+import { board, target } from '../src/screens.js'
 
 type Save = Snapshot<ParkState>
 type Command = { playerId: string; action: Action<ParkState>; beforeChoice?: object }
@@ -11,11 +12,11 @@ type Turn = { number: number; playerId: string; before: object; submissions: Com
 const scenario: {
   initial: { options: CreateOptions<ParkState>; definitions: object }
   turns: Turn[]; skippedActions: object[]; outcome: object
-} = JSON.parse(readFileSync(new URL('../../../../docs/examples/anatomy-park-match.json', import.meta.url), 'utf8'))
+} = JSON.parse(readFileSync(new URL('../../../docs/examples/anatomy-park-match.json', import.meta.url), 'utf8'))
 const expected: {
   counts: Record<string, number>; drawsByDestinationKind: Record<string, number>
   purchases: { turn: number; action: Action<ParkState>; facts: object[] }[]
-} = JSON.parse(readFileSync(new URL('../../../../docs/examples/builtin-events.json', import.meta.url), 'utf8')).park
+} = JSON.parse(readFileSync(new URL('../../../docs/examples/builtin-events.json', import.meta.url), 'utf8')).park
 
 function position(s: Save) {
   const ids = (z: string) => s.zones[z]!.cardIds
@@ -166,4 +167,24 @@ test('Закрытый рынок не влияет на доступные де
   assert.equal(other.save().players.p2!.resources.attack, 2)
   assert.deepEqual(match.save().zones.banished!.cardIds, ['c5'])
   assert.deepEqual(other.save().zones.banished!.cardIds, ['c2'])
+})
+
+test('На столе есть кнопка для каждой доступной команды, включая выбор карты при «Отказе системы»', () => {
+  const match = new Game(parkConfig).createMatch(scenario.initial.options)
+  function checkButtons(playerId: string) {
+    const offered = match.getAvailableActions(playerId)
+    const markup = board(match.getView(playerId), offered)
+    const buttons = Array.from(markup.matchAll(/data-action="([^"]+)" data-target="([^"]*)"/g),
+      ([, kind, id]) => [kind, id])
+    const expected = offered.map(a => [a.kind, target(a)])
+    assert.deepEqual(buttons.sort(), expected.sort())
+  }
+  for (const turn of scenario.turns) {
+    for (const { playerId, action } of turn.submissions) {
+      checkButtons(playerId)
+      assert.ok(match.submit(playerId, action).ok)
+    }
+  }
+  assert.ok(match.outcome)
+  checkButtons('p1')
 })

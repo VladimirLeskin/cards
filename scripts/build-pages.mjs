@@ -7,8 +7,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const site = resolve(root, "site");
 
 rmSync(site, { recursive: true, force: true });
-mkdirSync(resolve(site, "drunkard"), { recursive: true });
-copyFileSync(resolve(root, "apps/drunkard/dist/index.html"), resolve(site, "drunkard/index.html"));
+for (const game of ["drunkard", "anatomy-park"]) {
+  mkdirSync(resolve(site, game), { recursive: true });
+  copyFileSync(resolve(root, "apps", game, "dist/index.html"), resolve(site, game, "index.html"));
+}
 
 const label = process.env.PAGES_LABEL?.trim();
 const banner = label ? standMarkup(label) : "";
