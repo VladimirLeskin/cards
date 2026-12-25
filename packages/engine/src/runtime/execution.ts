@@ -4,7 +4,7 @@ import type { Choose, Fact, Joint, Single, State, Tagged } from '../types/state.
 import { reactions } from './abilities.js'
 import { copyData, freeze, has, only, record, requireValid } from './data.js'
 import { applyBuiltin, builtinEventKinds, builtinKinds } from './effects.js'
-import { isChoose, validateFact, validateStep } from './input.js'
+import { isChoose, validateFact, validateField, validateStep } from './input.js'
 import { validateOutcome, validateSteps, validateTurn, workingCopy } from './snapshot.js'
 
 function context(rules: Rules, s: State): Ctx<State> {
@@ -53,14 +53,22 @@ export function execute(rules: Rules, s: State, command?: { playerId: string; ac
     s.queue = effects.concat(s.queue)
   }
 
-  function apply(result: Changes<State>) {
-    requireValid(record(result) && only(result, 'changes', 'events'))
+  function apply(result: Omit<Changes<State>, 'fields'> & { fields?: Record<string, unknown> }) {
+    requireValid(record(result) && only(result, 'changes', 'events', 'fields'))
     requireValid(Array.isArray(result.changes))
     const facts: Fact<State>[] = []
     for (const effect of result.changes) {
       spend()
       const fact = applyBuiltin(s, effect, rules.resources)
       if (fact) facts.push(fact)
+    }
+    if ('fields' in result) {
+      requireValid(rules.mutableFields && record(result.fields), ['fields'])
+      for (const [key, value] of Object.entries(result.fields)) {
+        spend()
+        validateField(rules, key, value, ['fields', key])
+      }
+      Object.assign(s, result.fields)
     }
     if ('events' in result) {
       requireValid(Array.isArray(result.events))

@@ -1,0 +1,19 @@
+{
+  "name": "@deckforge/anatomy-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && node --import tsx --test 'test/*.test.ts'",
+    "build": "npm run typecheck && node build.mjs"
+  },
+  "dependencies": {
+    "@deckforge/engine": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "0.28.2",
+    "tsx": "^4.20.3",
+    "typescript": "5.9.3"
+  }
+}

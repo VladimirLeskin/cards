@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const site = resolve(root, "site");
 
 rmSync(site, { recursive: true, force: true });
-for (const game of ["drunkard", "anatomy-park"]) {
+for (const game of ["drunkard", "anatomy-park", "anatomy-board"]) {
   mkdirSync(resolve(site, game), { recursive: true });
   copyFileSync(resolve(root, "apps", game, "dist/index.html"), resolve(site, game, "index.html"));
 }
