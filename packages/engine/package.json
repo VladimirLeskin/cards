@@ -1,25 +1,24 @@
 {
   "name": "@deckforge/engine",
   "version": "0.1.0",
-  "description": "Ядро колодостроительных карточных игр",
+  "description": "Движок настольных карточных игр Deckforge",
   "type": "module",
   "files": ["dist"],
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsup",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run && tsc -p tsconfig.json --noEmit && tsup"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run typecheck && node --import tsx --test 'test/**/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "tsup": "^8.5.1",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "tsx": "^4.20.3",
+    "typescript": "5.9.3"
   },
   "license": "MIT"
 }
