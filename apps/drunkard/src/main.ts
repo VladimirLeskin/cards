@@ -2,6 +2,7 @@ import { playerIdForSeat, type Match } from '@deckforge/engine'
 import { back, cardName, face, mark } from './cards.js'
 import { decorate, icon } from './decoration.js'
 import { createDrunkard, type DrunkardState, type Face } from './game.js'
+import { collect, fly } from './motion.js'
 
 type Mode = 'solo' | 'local'
 type View = ReturnType<Match<DrunkardState>['getView']>
@@ -38,6 +39,8 @@ let timer: number | undefined
 let sound = true
 let audio: AudioContext | undefined
 let view = match.getView(seats[0])
+// The engine already awarded these cards. Keep them on the felt until they land.
+let trick: { winner: number; table: Face[] } | undefined
 
 function save() {
   try { localStorage.setItem(key, JSON.stringify({ mode, match: match.save() })) }
@@ -87,14 +90,14 @@ function botTurn() {
 
 function schedule() {
   clearTimeout(timer)
-  if (view.outcome || modal.open || document.hidden || (!autoplay && !botTurn())) return
-  const delay = view.activePlayerId === seats[1] ? 700 : 1200
+  if (trick || view.outcome || modal.open || document.hidden || (!autoplay && !botTurn())) return
+  const delay = view.activePlayerId === seats[1] ? 700 : view.zones.table.length ? 1200 : 140
   timer = window.setTimeout(reveal, autoplay ? delay / speed : delay)
 }
 
-function reveal() {
+async function reveal() {
   const actor = view.activePlayerId
-  if (!actor || modal.open) return
+  if (trick || !actor || modal.open) return
   const [action] = match.getAvailableActions(actor)
   if (!action || !match.submit(actor, action).ok) {
     autoplay = false
@@ -105,24 +108,23 @@ function reveal() {
   }
   rustle()
   save()
-  render(actor === seats[0] ? 0 : 1)
+  const before = view
+  view = match.getView(seats[0])
+  const winner = view.players.findIndex((player, i) => player.count > before.players[i]!.count)
+  if (winner !== -1) trick = { winner, table: [...before.zones.table, view.history.at(-1)!.card] }
+  const rate = autoplay ? speed : 1
+  const side = actor === seats[0] ? 0 : 1
+  render()
+  fly(piles[side]!, slots[side]!, rate)
+  if (trick) {
+    const pending = trick
+    await collect(slots, piles, pending.winner, rate)
+    if (pending !== trick) return // A new game replaced the table during the flight.
+    trick = undefined
+    render()
+  }
 }
 
-function fly(i: number) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const from = piles[i]!.getBoundingClientRect()
-  const to = slots[i]!.getBoundingClientRect()
-  const dx = from.left + from.width / 2 - to.left - to.width / 2
-  const dy = from.top + from.height / 2 - to.top - to.height / 2
-  slots[i]!.querySelector('.played')!.animate([
-    { transform: `translate(${dx}px,${dy}px) rotate(${i ? 7 : -7}deg) rotateY(90deg)` },
-    { transform: `translate(${dx * .45}px,${dy * .45 - 15}px) rotateY(55deg) scale(1.05)`, offset: .48 },
-    { transform: `rotate(${i ? 2 : -1.5}deg)` },
-  ], { duration: autoplay ? 300 / speed : 300, easing: 'ease-out' })
-}
-
-// Keep the last pair on display until the next reveal, even after the
-// engine has already collected the trick. Only use the players' public view.
 function pair(v: View, index: number) {
   const a = v.history[index * 2]?.card, b = v.history[index * 2 + 1]?.card
   let winner: number | undefined
@@ -154,39 +156,46 @@ function message(winner: number | undefined) {
   return mode === 'solo' ? 'Ваш ход' : 'Ход игрока 1'
 }
 
-function render(moved?: number) {
-  view = match.getView(seats[0])
+function renderStack(slot: HTMLElement, stack: Face[], name: string) {
+  const label = stack.map(cardName).join(', ') || 'Место для карты'
+  slot.setAttribute('aria-label', name + ' · ' + label)
+  // Changing speed or pausing must leave the cards in flight intact.
+  if (slot.dataset.cards === label) return
+  slot.querySelectorAll('.played').forEach(card => card.remove())
+  for (const [n, card] of stack.entries()) {
+    const printed = document.createElement('div')
+    printed.className = 'played'
+    printed.style.setProperty('--depth', String(Math.min(3, stack.length - n - 1)))
+    printed.innerHTML = face(card)
+    slot.append(printed)
+  }
+  slot.dataset.cards = label
+}
+
+function render() {
   if (view.outcome) autoplay = false
   const round = Math.max(1, Math.ceil(view.history.length / 2))
-  const { faces, winner } = pair(view, round - 1)
+  const table = trick?.table ?? view.zones.table
   find('#round').textContent = 'Раунд ' + round
   for (const [i, player] of view.players.entries()) {
-    const pile = piles[i]!, slot = slots[i]!, card = faces[i]
-    const active = player.id === view.activePlayerId
+    const pile = piles[i]!, slot = slots[i]!
+    const active = !trick && player.id === view.activePlayerId
+    const count = player.count - (trick?.winner === i ? table.length : 0)
     find('#name' + i).textContent = names(mode)[i]!
-    find('#count' + i).textContent = cards(player.count)
+    find('#count' + i).textContent = cards(count)
     pile.parentElement!.classList.toggle('current', active)
     pile.disabled = !active || botTurn() || autoplay
-    pile.style.setProperty('--layers', Math.min(12, Math.ceil(player.count * .45)) + 'px')
-    pile.classList.toggle('empty', !player.count)
-    slot.classList.toggle('won', i === winner)
-    slot.classList.toggle('staked', view.zones.table.length > 2)
-    const printed = slot.querySelector<HTMLElement>('.played')!
-    const label = card ? cardName(card) : 'Место для карты'
-    slot.setAttribute('aria-label', names(mode)[i] + ' · ' + label)
-    slot.setAttribute('role', 'img')
-    if (printed.dataset.card !== label) {
-      printed.innerHTML = card ? face(card) : ''
-      printed.dataset.card = label
-    }
+    pile.style.setProperty('--layers', Math.min(12, Math.ceil(count * .45)) + 'px')
+    pile.classList.toggle('empty', !count)
+    slot.classList.toggle('won', i === trick?.winner)
+    renderStack(slot, table.filter((_, n) => n % 2 === i), names(mode)[i]!)
   }
-  if (moved !== undefined) fly(moved)
-  find('#status').textContent = message(winner)
+  find('#status').textContent = message(trick?.winner)
   find('#auto').setAttribute('aria-checked', String(autoplay))
   find<HTMLButtonElement>('#auto').disabled = !!view.outcome
   find('#speed').textContent = speed + '×'
   find('#speed').setAttribute('aria-label', 'Скорость автоигры ' + speed + '×')
-  play.disabled = !autoplay && botTurn()
+  play.disabled = !autoplay && (!!trick || botTurn())
   const mainAction = view.outcome ? 'Сыграть ещё' : autoplay ? 'Пауза' : botTurn() ? 'Соперник ходит'
     : view.zones.table.length >= 2 ? 'Продолжить спор' : 'Открыть карту'
   find('#verb').textContent = mainAction
@@ -201,13 +210,15 @@ function render(moved?: number) {
 function newMatch(selected: Mode) {
   mode = selected
   match = start(mode)
+  view = match.getView(seats[0])
+  trick = undefined
   autoplay = false
   save()
   render()
 }
 
 function turn() {
-  if (modal.open) return
+  if (modal.open || (trick && !autoplay)) return
   if (view.outcome) newMatch(mode)
   else if (autoplay) {
     autoplay = false
@@ -242,6 +253,7 @@ function log() {
 decorate()
 for (const [i, pile] of piles.entries()) {
   pile.innerHTML = back(i === 0)
+  pile.querySelector('.print')!.id = 'back' + i
   pile.onclick = turn
   slots[i]!.querySelector('.underlay')!.innerHTML = mark(i === 0 ? 'hearts' : 'spades')
 }
