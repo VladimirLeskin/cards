@@ -2,12 +2,13 @@
   "name": "deckforge",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test --workspace @deckforge/engine",
+    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test -w @deckforge/engine && npm test -w @deckforge/drunkard",
     "typecheck": "tsc --noEmit --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --target es2022 --module nodenext docs/examples/public-api.ts",
-    "build": "npm run build --workspace @deckforge/engine && npm run build:pages",
-    "build:pages": "node scripts/build-pages.mjs"
+    "build": "npm run build:pages",
+    "build:drunkard": "npm run build -w @deckforge/engine && npm run build -w @deckforge/drunkard",
+    "build:pages": "npm run build:drunkard && node scripts/build-pages.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"
