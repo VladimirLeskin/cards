@@ -1,46 +1,6 @@
-export { DeckEngine } from "./core/engine";
-export { gainPool } from "./core/flow";
-export { Match } from "./core/match";
-export { defineModule } from "./core/module";
-export { GameRegistry } from "./core/registry";
-export { SetupError } from "./core/setup";
-export { TableSession } from "./core/session";
-export type { SeatBinding } from "./core/session";
-export { validateModule } from "./core/validate";
-
-export type {
-  ApplyResult,
-  CardDefinition,
-  CardKind,
-  CardView,
-  ClientView,
-  Command,
-  Controller,
-  CreateMatchOptions,
-  Effect,
-  EffectHandler,
-  GameConfig,
-  GameModule,
-  GameState,
-  HeroDefinition,
-  LegalAction,
-  MechanicsConfig,
-  PlayerSetup,
-  PlayerState,
-  PlayerView,
-  PropDefinition,
-  ResourceDefinition,
-  Side,
-  TokenDefinition,
-  DieDefinition,
-} from "./core/types";
-
-import { DeckEngine } from "./core/engine";
-import { GameRegistry } from "./core/registry";
-import type { GameModule } from "./core/types";
-
-export function createEngine(modules: GameModule[]): DeckEngine {
-  const registry = new GameRegistry();
-  for (const game of modules) registry.register(game);
-  return new DeckEngine(registry);
-}
+export type { PlayerId, CardId, ZoneId, Player, CardInstance, Zone, Turn, TokenPile, Dice, Outcome, BuiltinEffect, BuiltinEvent, Choose, Effect, Decision, MatchView, GameTypes, MatchState, State, Step, Fact, Position, Snapshot, Action, Initial, Inspect } from './types/state.js'
+export type { AbilityRef, ZoneScope, AbilityContext, Activation, Reaction, Calculation, OrderAbilities, Ability, CardDefinition } from './types/cards.js'
+export type { Plan, SetupContext, CreateOptions, SubmitResult, Issue, Check, ActionRule, Changes, GameConfig } from './types/config.js'
+export { GameError, playerIdForSeat, isAction } from './runtime/input.js'
+export { Game } from './game.js'
+export type { Match } from './game.js'

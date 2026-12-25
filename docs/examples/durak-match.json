@@ -1,0 +1,234 @@
+{
+  "players": [{"id":"anya","name":"Аня"},{"id":"borya","name":"Боря"}],
+  "cards": {
+    "c1": "clubs-6",
+    "c2": "clubs-7",
+    "c3": "clubs-8",
+    "c4": "clubs-9",
+    "c5": "clubs-10",
+    "c6": "clubs-11",
+    "c7": "clubs-12",
+    "c8": "clubs-13",
+    "c9": "clubs-14",
+    "c10": "diamonds-6",
+    "c11": "diamonds-7",
+    "c12": "diamonds-8",
+    "c13": "diamonds-9",
+    "c14": "diamonds-10",
+    "c15": "diamonds-11",
+    "c16": "diamonds-12",
+    "c17": "diamonds-13",
+    "c18": "diamonds-14",
+    "c19": "hearts-6",
+    "c20": "hearts-7",
+    "c21": "hearts-8",
+    "c22": "hearts-9",
+    "c23": "hearts-10",
+    "c24": "hearts-11",
+    "c25": "hearts-12",
+    "c26": "hearts-13",
+    "c27": "hearts-14",
+    "c28": "spades-6",
+    "c29": "spades-7",
+    "c30": "spades-8",
+    "c31": "spades-9",
+    "c32": "spades-10",
+    "c33": "spades-11",
+    "c34": "spades-12",
+    "c35": "spades-13",
+    "c36": "spades-14"
+  },
+  "shuffledTopFirst": ["c10","c4","c20","c8","c13","c1","c14","c35","c25","c27","c23","c32","c16","c34","c30","c2","c3","c19","c17","c24","c9","c26","c33","c29","c12","c36","c21","c22","c28","c31","c7","c15","c18","c5","c11","c6"],
+  "initial": {
+    "trumpSuit": "diamonds",
+    "attacker": "anya",
+    "hands": {"anya":["c10","c20","c13","c14","c25","c23"],"borya":["c4","c8","c1","c35","c27","c32"]},
+    "stockTopFirst": ["c34","c30","c2","c3","c19","c17","c24","c9","c26","c33","c29","c12","c36","c21","c22","c28","c31","c7","c15","c18","c5","c11","c6","c16"]
+  },
+  "turns": [
+    {
+      "number": 1,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c20"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c27"}},
+        {"playerId":"anya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c34"],"borya":["c30"]},"deckSize":22,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 2,
+      "attacker": "borya",
+      "submissions": [
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c1"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c10"}},
+        {"playerId":"borya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c3"],"borya":["c2"]},"deckSize":20,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 3,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c3"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c4"}},
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c13"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c19","c17"],"borya":[]},"deckSize":18,"handSizes":{"anya":6,"borya":8},"outcome":null}
+    },
+    {
+      "number": 4,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c19"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c13"}},
+        {"playerId":"anya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c24"],"borya":[]},"deckSize":17,"handSizes":{"anya":6,"borya":7},"outcome":null}
+    },
+    {
+      "number": 5,
+      "attacker": "borya",
+      "submissions": [
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c2"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c14"}},
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c32"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c34"}},
+        {"playerId":"borya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c26","c33"],"borya":["c9"]},"deckSize":14,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 6,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c23"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c29"],"borya":[]},"deckSize":13,"handSizes":{"anya":6,"borya":7},"outcome":null}
+    },
+    {
+      "number": 7,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c29"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c30"}},
+        {"playerId":"anya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c12"],"borya":[]},"deckSize":12,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 8,
+      "attacker": "borya",
+      "submissions": [
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c3"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c12"}},
+        {"playerId":"borya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c21"],"borya":["c36"]},"deckSize":10,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 9,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c21"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c23"}},
+        {"playerId":"anya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c22"],"borya":["c28"]},"deckSize":8,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 10,
+      "attacker": "borya",
+      "submissions": [
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c28"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c33"}},
+        {"playerId":"borya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":["c7"],"borya":["c31"]},"deckSize":6,"handSizes":{"anya":6,"borya":6},"outcome":null}
+    },
+    {
+      "number": 11,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c22"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c15"],"borya":[]},"deckSize":5,"handSizes":{"anya":6,"borya":7},"outcome":null}
+    },
+    {
+      "number": 12,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c24"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c18"],"borya":[]},"deckSize":4,"handSizes":{"anya":6,"borya":8},"outcome":null}
+    },
+    {
+      "number": 13,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c25"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c5"],"borya":[]},"deckSize":3,"handSizes":{"anya":6,"borya":9},"outcome":null}
+    },
+    {
+      "number": 14,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c5"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c8"}},
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c26"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c11","c6"],"borya":[]},"deckSize":1,"handSizes":{"anya":6,"borya":11},"outcome":null}
+    },
+    {
+      "number": 15,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c6"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c8"}},
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c15"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":["c16"],"borya":[]},"deckSize":0,"handSizes":{"anya":5,"borya":13},"outcome":null}
+    },
+    {
+      "number": 16,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c7"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c8"}},
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c16"}},
+        {"playerId":"borya","action":{"kind":"take"}}
+      ],
+      "expected": {"draws":{"anya":[],"borya":[]},"deckSize":0,"handSizes":{"anya":3,"borya":15},"outcome":null}
+    },
+    {
+      "number": 17,
+      "attacker": "anya",
+      "submissions": [
+        {"playerId":"anya","action":{"kind":"attack","cardId":"c11"}},
+        {"playerId":"borya","action":{"kind":"defend","cardId":"c15"}},
+        {"playerId":"anya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":[],"borya":[]},"deckSize":0,"handSizes":{"anya":2,"borya":14},"outcome":null}
+    },
+    {
+      "number": 18,
+      "attacker": "borya",
+      "submissions": [
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c4"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c17"}},
+        {"playerId":"borya","action":{"kind":"attack","cardId":"c31"}},
+        {"playerId":"anya","action":{"kind":"defend","cardId":"c18"}},
+        {"playerId":"borya","action":{"kind":"finish"}}
+      ],
+      "expected": {"draws":{"anya":[],"borya":[]},"deckSize":0,"handSizes":{"anya":0,"borya":12},"outcome":{"kind":"victory","winnerIds":["anya"],"reason":"outOfCards"}}
+    }
+  ]
+}

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Deckforge — играть</title>
+    <title>Deckforge — движок настольных карточных игр</title>
     <style>
       :root {
         color-scheme: dark;
@@ -26,23 +26,7 @@
       p.lead { margin: 0 0 28px; color: var(--muted); font-size: 18px; }
       .stand, .stands { margin: -8px 0 28px; }
       .stand a, .stands a, main > p a { color: #e0b15a; }
-      .games { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-      a.game {
-        display: block;
-        min-height: 220px;
-        padding: 22px;
-        border-radius: 18px;
-        text-decoration: none;
-        color: inherit;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-      }
-      a.game strong { display: block; font-size: 28px; margin-bottom: 8px; }
-      a.game span { color: var(--muted); }
-      a.hogwarts { background: linear-gradient(160deg, #243028, #1a1714 70%); }
-      a.park { background: linear-gradient(160deg, #16343a, #1a1714 70%); }
-      a.game:hover { transform: translateY(-2px); }
       @media (max-width: 700px) {
-        .games { grid-template-columns: 1fr; }
         h1 { font-size: 32px; }
       }
     </style>
@@ -50,19 +34,10 @@
   <body>
     <main>
       <h1>Deckforge</h1>
-      <p class="lead">Два кооперативных стола на одном движке. Можно играть вдвоём с компьютером.</p>
+      <p class="lead">Движок настольных карточных игр в разработке. Игровые демо пока недоступны.</p>
       <!-- stand -->
       <!-- stands -->
-      <div class="games">
-        <a class="game hogwarts" href="./hogwarts/">
-          <strong>Битва за Хогвартс</strong>
-          <span>Заклинания, покупка уроков и тёмные существа в локациях.</span>
-        </a>
-        <a class="game park" href="./anatomy-park/">
-          <strong>Анатомический парк</strong>
-          <span>Кубик, жетоны и вскрытие угроз внутри тела.</span>
-        </a>
-      </div>
+      <p><a href="https://github.com/VladimirLeskin/cards">Репозиторий проекта</a></p>
     </main>
   </body>
 </html>
