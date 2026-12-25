@@ -1,0 +1,54 @@
+{
+  "durak": {
+    "counts": {
+      "cardMoved": 80,
+      "cardDrawn": 24
+    },
+    "lastDraw": {"kind": "cardDrawn", "cardId": "c16", "fromZoneId": "deck", "toZoneId": "hand:anya", "fromIndex": 0, "toIndex": 4}
+  },
+  "park": {
+    "counts": {
+      "cardDrawn": 96,
+      "resourceChanged": 181,
+      "counterChanged": 66,
+      "cardMoved": 234,
+      "cardPlayed": 52,
+      "cardOwnerChanged": 7,
+      "cardPurchased": 7,
+      "enemyDefeated": 1,
+      "tokensMoved": 6,
+      "zoneShuffled": 10,
+      "sectorClosed": 2,
+      "sectorOpened": 1
+    },
+    "drawsByDestinationKind": {
+      "revealed": 20,
+      "active": 6,
+      "hand": 66,
+      "offer": 4
+    },
+    "purchases": [
+      {
+        "turn": 2,
+        "action": {"kind": "buy", "cardId": "c10"},
+        "facts": [
+          {"kind": "resourceChanged", "playerId": "p2", "resourceId": "samples", "before": 4, "after": 0},
+          {"kind": "cardMoved", "cardId": "c10", "fromZoneId": "slot3", "toZoneId": "p2:discard", "fromIndex": 0, "toIndex": 0},
+          {"kind": "cardOwnerChanged", "cardId": "c10", "before": null, "after": "p2"},
+          {"kind": "cardDrawn", "cardId": "c9", "fromZoneId": "market", "toZoneId": "slot3", "fromIndex": 3, "toIndex": 0},
+          {"kind": "cardPurchased", "buyerId": "p2", "cardId": "c10"}
+        ]
+      },
+      {
+        "turn": 5,
+        "action": {"kind": "buy", "cardId": "c9"},
+        "facts": [
+          {"kind": "resourceChanged", "playerId": "p2", "resourceId": "samples", "before": 4, "after": 0},
+          {"kind": "cardMoved", "cardId": "c9", "fromZoneId": "slot3", "toZoneId": "p2:discard", "fromIndex": 0, "toIndex": 1},
+          {"kind": "cardOwnerChanged", "cardId": "c9", "before": null, "after": "p2"},
+          {"kind": "cardPurchased", "buyerId": "p2", "cardId": "c9"}
+        ]
+      }
+    ]
+  }
+}

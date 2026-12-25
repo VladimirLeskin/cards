@@ -1,0 +1,258 @@
+// Deckforge · целевая архитектура
+// Источники решений — engine-design.md и match-execution.md.
+// Из корня репозитория: likec4 start docs
+// Границы показывают ответственность и владение данными внутри одного приложения.
+// Карточки данных и правил не обозначают отдельные процессы или хранилища.
+
+specification {
+  element person {
+    style {
+      shape person
+      color muted
+    }
+  }
+  element application {
+    style { color muted }
+  }
+  element client {
+    style { color secondary }
+  }
+  element code {
+    style { color indigo }
+  }
+  element library {
+    style { color primary }
+  }
+  element runtime {
+    style { color primary }
+  }
+  element definition {
+    style { color indigo }
+  }
+  element data {
+    style { color green }
+  }
+  element message {
+    style { color amber }
+  }
+  element copy {
+    style {
+      shape storage
+      color muted
+    }
+  }
+}
+
+model {
+  human = person 'Игрок'
+
+  app = application 'Приложение одной игры' {
+    table = client 'Игровой стол' {
+      description 'Показывает MatchView и доступные действия своего игрока.'
+      style { shape browser }
+    }
+    bot = client 'Стратегия ИИ' {
+      description 'Выбирает из тех же действий по тому же MatchView, что и человек.'
+    }
+    host = code 'Управление партиями' {
+      description 'Связывает участника с playerId и выбирает партию. Имеет доступ к снимку.'
+    }
+    config = code 'Конфигурация игры' {
+      description 'Описания карт, данные и функции. setup, actions, advance, outcome.'
+    }
+    snapshot = copy 'Snapshot<S>' {
+      description 'Полная независимая копия состояния. Доступна доверенной части приложения.'
+    }
+
+    engine = library 'Deckforge' {
+      description 'Встроенная библиотека. Одни правила для нескольких независимых партий.'
+
+      game = runtime 'Game<S>' {
+        description 'Общие правила и каталоги карт, ресурсов и фаз. Создаёт и восстанавливает Match.'
+
+        lifecycle = runtime 'Game · создание и загрузка' {
+          description 'createMatch(options) и restoreMatch(snapshot)'
+        }
+        definition = definition 'CardDefinition' {
+          description 'Шаблон карты. Текст, теги и данные конкретной игры.'
+        }
+        ability = definition 'Ability' {
+          description 'Активация, реакция на событие или изменение расчётного значения.'
+        }
+        resource = definition 'Resource' {
+          description 'Вид ресурса с идентификатором и названием.'
+        }
+        phase = definition 'Phase' {
+          description 'Описание этапа хода.'
+        }
+      }
+
+      match = runtime 'Match<S>' {
+        description 'Одна партия. Проверяет Action, исполняет Plan и фиксирует результат.'
+      }
+      projection = message 'MatchView' {
+        description 'Разрешённые игроку данные, видимый журнал, вопрос и общий итог.'
+      }
+      state = data 'MatchState · S' {
+        description 'Собственное сериализуемое состояние партии. Изменять его может только Match.'
+
+        player = data 'Player' {
+          description 'id, имя, команда и количество ресурсов. Порядок хода хранится отдельно.'
+        }
+        zone = data 'Zone' {
+          description 'Упорядоченный список cardIds. Рука, колода, стол и сброс — виды зон.'
+        }
+        card = data 'CardInstance' {
+          description 'Одна копия карты. Свой id, ссылка на шаблон, необязательный владелец и счётчики.'
+        }
+        turn = data 'Turn' {
+          description 'Номер хода, текущие участники и фаза. Очерёдность хода задаёт order.'
+        }
+        items = data 'Жетоны, кубики и счётчики' {
+          description 'Необязательные tokens, dice и counters. У каждого вида жетонов общий запас.'
+        }
+        queue = message 'queue · Effect[]' {
+          description 'Оставшиеся операции в порядке исполнения. Реакции идут перед остатком.'
+        }
+        pending = message 'pending · Decision' {
+          description 'Один открытый вопрос с вариантами для одного или нескольких участников.'
+        }
+        history = data 'history · GameEvent[]' {
+          description 'Факты успешных операций. При загрузке реакции из журнала не запускаются.'
+        }
+        result = data 'outcome · Outcome' {
+          description 'Победа, поражение или ничья. До завершения партии значение равно null.'
+        }
+        progress = data 'rng и nextId' {
+          description 'Состояние генератора и следующий идентификатор для продолжения партии.'
+        }
+      }
+    }
+
+    table -> host 'Выбор человека'
+    bot -> host 'Выбор ИИ'
+    host -> engine.game.lifecycle 'createMatch · restoreMatch'
+    host -> engine.match 'submit · getView · getAvailableActions'
+    host -> snapshot 'Хранит и загружает'
+    config -> engine.game 'new Game(config)'
+
+    engine.game.lifecycle -> engine.match 'Создаёт независимую партию'
+    engine.match -> engine.game 'Читает правила и каталоги'
+    engine.match -> engine.state 'Изменяет состояние'
+    engine.match -> engine.projection 'getView(playerId)'
+    engine.match -> snapshot 'save()'
+    engine.game.lifecycle -> snapshot 'Проверяет и копирует'
+
+    engine.game.definition -> engine.game.ability 'abilities'
+    engine.state.zone -> engine.state.card 'cardIds · место и порядок'
+    engine.state.zone -> engine.state.player 'ownerId? · владелец зоны'
+    engine.state.card -> engine.state.player 'ownerId? · владелец карты'
+    engine.state.turn -> engine.state.player 'playerIds'
+    engine.state.items -> engine.state.player 'holders · по PlayerId'
+    engine.state.card -> engine.game.definition 'definitionId'
+    engine.state.player -> engine.game.resource 'resources · по ResourceId'
+    engine.state.turn -> engine.game.phase 'phaseId'
+    engine.match -> engine.state.queue 'Исполняет по порядку'
+    engine.match -> engine.state.pending 'Останавливается до ответа'
+    engine.match -> engine.state.history 'Записывает факты'
+    engine.match -> engine.state.result 'Фиксирует один раз'
+    engine.match -> engine.state.progress 'Использует и обновляет'
+    engine.state.pending -> engine.state.queue 'Продолжение перед остатком'
+  }
+
+  human -> app.table 'Играет'
+}
+
+views {
+  view index of app {
+    title '01 · Deckforge в приложении'
+    description 'Для одного места человек и ИИ получают одинаковые MatchView и доступные действия. Полный снимок остаётся у приложения.'
+    include human, app.*
+    include host -> engine with {
+      title 'Управляет партиями через Game и Match'
+    }
+    exclude engine -> snapshot
+    autoLayout LeftRight 80 75
+  }
+
+  view runtime of app.engine {
+    title '02 · Игра и партия'
+    description 'Одна Game создаёт независимые партии. Match меняет только свою S. Доступные действия вычисляются по запросу, отдельно от MatchView.'
+    include *, app.host, app.config, app.snapshot
+    include game with { navigateTo position }
+    include match with { navigateTo submit }
+    include app.snapshot with { navigateTo resume }
+    exclude state -> game, app.host -> app.snapshot
+    include match -> state with {
+      title 'Читает и изменяет S'
+    }
+    autoLayout TopBottom
+  }
+
+  view position of app.engine {
+    title '03 · Каталоги и игровая позиция'
+    description 'Одна копия находится ровно в одной зоне. Смена зоны сама по себе не передаёт владение. Количество ресурсов хранится у игрока.'
+    include game.definition, game.ability, game.resource, game.phase
+    include state.player, state.zone, state.card, state.turn, state.items
+    autoLayout TopBottom 70 70
+  }
+
+  view continuation of app.engine.state {
+    title '04 · Продолжение партии'
+    description 'Открытый вопрос приостанавливает очередь. При ошибке или превышении лимита (1 024 шага по умолчанию) Match откатывает текущий вызов целиком.'
+    include app.engine.match, queue, pending, history, result, progress
+    include queue with { navigateTo submit }
+    include pending with { navigateTo resume }
+    autoLayout LeftRight
+  }
+
+  dynamic view submit {
+    title '05 · Розыгрыш карты и реакция'
+    description 'Успешный submit на примере «Стажёра». Покупка не вызывает розыгрыш. Реагирует только сыгранная копия. После операции Match проверяет итог до следующего эффекта.'
+    variant sequence
+    include app.host, app.engine.match, app.config, app.engine.state.queue, app.engine.state.history
+
+    app.host -> app.engine.match 'submit(playerId, playCard)'
+    app.engine.match -> app.config 'Проверить действие и вызвать plan'
+    app.config -> app.engine.match 'Plan с эффектом play'
+    app.engine.match -> app.engine.state.queue 'Установить эффекты плана'
+    app.engine.match -> app.config 'outcome(s) вернул null'
+    app.engine.match -> app.engine.state.queue 'Снять play'
+    app.engine.match -> app.engine.match 'Перенести карту из руки в игру'
+    app.engine.match -> app.engine.state.history 'Записать перемещение и cardPlayed'
+    app.engine.match -> app.config 'Найти реакцию «Стажёра» по cardId'
+    app.engine.match -> app.engine.state.queue 'В начало очереди — takeOne, grantSample'
+    loop 'Пока нет вопроса или итога и очередь не пуста' {
+      app.engine.match -> app.config 'Проверить outcome до следующей операции'
+      app.engine.match -> app.engine.state.queue 'Снять следующий эффект'
+      app.engine.match -> app.engine.state.history 'Применить изменения и записать факты'
+    }
+    app.engine.match -> app.config 'Очередь пуста. outcome(s), затем advance(s)'
+    app.config -> app.engine.match 'Оба правила вернули null'
+    app.engine.match -> app.host 'Действие принято. Можно выбирать снова'
+  }
+
+  dynamic view resume {
+    title '06 · Выбор, сохранение и загрузка'
+    description '«Анатомический парк», ход 10. У Ани 9 здоровья. После двух «Отказов системы» атакуют три паразита. Загрузка сохраняет первый сброс и второй вопрос.'
+    variant sequence
+    include app.host, app.engine.game.lifecycle, app.engine.match, app.engine.state.pending, app.engine.state.queue
+
+    app.host -> app.engine.match 'Ответ на d63 · сбросить «Пробирку»'
+    app.engine.match -> app.engine.state.pending 'Проверить адресата и закрыть d63'
+    app.engine.match -> app.engine.state.queue 'Поставить сброс перед вторым осложнением'
+    app.engine.match -> app.engine.match 'Сбросить карту и начать второе осложнение'
+    app.engine.match -> app.engine.state.pending 'Открыть d64 с четырьмя вариантами'
+    app.engine.match -> app.host 'Пауза. Остаются три проверки атак'
+    app.host -> app.engine.match 'save()'
+    app.engine.match -> app.host 'Snapshot с d64 и остатком очереди'
+    app.host -> app.engine.game.lifecycle 'restoreMatch(snapshot)'
+    app.engine.game.lifecycle -> app.engine.match 'Проверить копию и создать новый Match'
+    app.engine.game.lifecycle -> app.host 'Новая партия с открытым d64'
+    app.host -> app.engine.match 'getView(playerId) без повторных угроз'
+    app.host -> app.engine.match 'submit(playerId, choose) для d64'
+    app.engine.match -> app.engine.state.pending 'Проверить ответ и закрыть d64'
+    app.engine.match -> app.engine.state.queue 'Сброс, затем оставшиеся атаки'
+    app.engine.match -> app.host 'Фаза действий. Осталось 5 здоровья'
+  }
+}

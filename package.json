@@ -2,14 +2,15 @@
   "name": "deckforge",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": ["packages/*"],
   "scripts": {
-    "test": "node --test scripts/publish-pages.test.mjs && npm test --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present",
-    "demo": "npm run demo --workspace @deckforge/hogwarts && npm run demo --workspace @deckforge/anatomy-park",
-    "dev:hogwarts": "npm run dev --workspace @deckforge/hogwarts",
-    "dev:anatomy-park": "npm run dev --workspace @deckforge/anatomy-park",
+    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test --workspace @deckforge/engine",
+    "typecheck": "tsc --noEmit --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --target es2022 --module nodenext docs/examples/public-api.ts",
+    "build": "npm run build --workspace @deckforge/engine && npm run build:pages",
     "build:pages": "node scripts/build-pages.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   },
   "license": "MIT"
 }
