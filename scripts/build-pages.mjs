@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { standMarkup } from "./publish-pages.mjs";
@@ -7,7 +7,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const site = resolve(root, "site");
 
 rmSync(site, { recursive: true, force: true });
-mkdirSync(site, { recursive: true });
+mkdirSync(resolve(site, "drunkard"), { recursive: true });
+copyFileSync(resolve(root, "apps/drunkard/dist/index.html"), resolve(site, "drunkard/index.html"));
 
 const label = process.env.PAGES_LABEL?.trim();
 const banner = label ? standMarkup(label) : "";

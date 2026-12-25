@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#093a32">
+  <title>Пьяница · Deckforge</title>
+  <!-- styles -->
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 42 38" width="40" height="38" aria-hidden="true">
+        <g fill="#eaca8c" stroke="#11392f" stroke-width="1.5">
+          <rect x="4" y="7" width="22" height="28" rx="3" transform="rotate(-21 15 21)"/>
+          <rect x="10" y="4" width="22" height="30" rx="3" transform="rotate(-6 21 19)"/>
+          <rect x="17" y="5" width="22" height="30" rx="3" transform="rotate(13 28 20)"/>
+        </g>
+        <path transform="translate(28 19) rotate(13) scale(.67)" fill="#134338" d="M0-12C-2-8-10-3-10 2C-10 7-4 9-1 5Q-1 8-4 10H4Q1 8 1 5C4 9 10 7 10 2C10-3 2-8 0-12Z"/>
+      </svg>
+      Deckforge
+    </div>
+    <nav aria-label="Управление игрой">
+      <button id="sound" class="icon" aria-label="Выключить звук" title="Выключить звук"></button>
+      <button id="rules" aria-label="Правила" title="Правила"><span data-icon="book"></span><span class="wide">Правила</span></button>
+      <button id="new" class="outlined"><span data-icon="restart"></span>Новая игра</button>
+    </nav>
+  </header>
+  <main>
+    <div class="frame" aria-hidden="true"></div>
+    <div class="heading">
+      <h1><span class="ornament" aria-hidden="true"></span>Пьяница<span class="ornament" aria-hidden="true"></span></h1>
+      <div class="round" id="round">Раунд 1</div>
+    </div>
+    <section class="layout" aria-label="Карточный стол">
+      <section class="seat left">
+        <h2><i></i><span id="name0">Вы</span></h2>
+        <button id="pile0" class="pile" aria-label="Открыть карту из первой колоды"></button>
+        <div class="count"><span data-icon="stack"></span><span id="count0"></span></div>
+      </section>
+      <div class="slot" id="slot0"><div class="underlay"></div><div class="played"></div></div>
+      <div class="versus" aria-hidden="true">
+        <svg viewBox="0 0 54 62" fill="none" stroke="currentColor">
+          <path d="M27 1v6m-3 3 3 3 3-3-3-3zM27 61v-6m-3-3 3-3 3 3-3 3z"/>
+          <g stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 12l7 2 24 24-4 4L11 19 8 12zM31 46l12-12M37 40l7 7M41 49l5-5"/>
+            <path d="M19 38l-4 4-4-4 10-10m9-9 9-5 7-2-2 7-12 12M23 46 11 34m6 6-7 7m3 2-5-5"/>
+          </g>
+        </svg>
+      </div>
+      <div class="slot" id="slot1"><div class="underlay"></div><div class="played"></div></div>
+      <section class="seat right">
+        <h2><i></i><span id="name1">Компьютер</span></h2>
+        <button id="pile1" class="pile" aria-label="Открыть карту из второй колоды"></button>
+        <div class="count"><span data-icon="stack"></span><span id="count1"></span></div>
+      </section>
+    </section>
+    <section class="action">
+      <div role="status" id="status" aria-live="polite"></div>
+      <button class="primary" id="play"><span data-icon="draw"></span><span id="verb">Открыть карту</span></button>
+      <div class="hint">или нажмите <kbd>Пробел</kbd></div>
+    </section>
+  </main>
+  <footer>
+    <div class="auto">
+      <button role="switch" aria-checked="false" id="auto"><span class="track"></span>Автоигра</button>
+      <button id="speed" title="Скорость автоигры" aria-label="Скорость автоигры">1×</button>
+    </div>
+    <div class="suits" aria-hidden="true"></div>
+    <button id="history"><span data-icon="history"></span>История<span class="badge" hidden></span></button>
+  </footer>
+
+  <dialog id="modal" aria-labelledby="modal-heading">
+    <button id="close" class="icon" aria-label="Закрыть"><span data-icon="close"></span></button>
+    <h2 id="modal-heading"></h2>
+    <section id="instructions" hidden>
+      <p>В колоде 36 карт. У каждого игрока по 18 карт рубашкой вверх. Чтобы победить, заберите все карты соперника.</p>
+      <h3>Как играть</h3>
+      <p>Откройте верхнюю карту. Соперник ответит своей. Старшая карта забирает весь стол под низ колоды. Масти равны.</p>
+      <div class="ranks" aria-label="Старшинство карт от шестёрки до туза">6 · 7 · 8 · 9 · 10 · В · Д · К · Т</div>
+      <h3>Спор</h3>
+      <p>При равенстве карты остаются на столе. Откройте ещё по одной. Если продолжить может только один игрок, он побеждает. Если карт нет у обоих, объявляется ничья.</p>
+      <p>Карты возвращаются парами в порядке открытия. В каждой паре первой снова выйдет карта победителя взятки.</p>
+      <p>В каждом раунде первым ходит левый игрок. Если после 500 раундов карты есть у обоих, партия заканчивается вничью.</p>
+      <p class="notice">Партия сохраняется автоматически в этом браузере, если доступно локальное хранилище.</p>
+    </section>
+    <form id="settings" hidden>
+      <fieldset>
+        <legend>С кем играете?</legend>
+        <label><input type="radio" name="mode" value="solo" checked>Против компьютера</label>
+        <label><input type="radio" name="mode" value="local">Вдвоём на одном экране</label>
+      </fieldset>
+      <p class="notice" id="overwrite">Текущая партия будет заменена новой.</p>
+      <button type="submit" class="primary">Раздать карты</button>
+    </form>
+    <section id="log" hidden></section>
+  </dialog>
+  <!-- game -->
+</body>
+</html>
