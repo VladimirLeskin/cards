@@ -33,3 +33,33 @@ const wrong: GameConfig<DurakMatchState> = other
 type Reserved = MatchState<never, { action: { kind: 'choose' }; event: never; cardData: object; view: MatchView }>
 // @ts-expect-error choose is reserved
 const clash: GameConfig<Reserved> = {} as GameConfig<MatchState>
+
+type BoardState = { route: number[] }
+type WithBoard<K extends string> = MatchState<{ kind: 'build' }, {
+  action: never; event: never; cardData: object; view: MatchView; mutable: K
+}> & { park: BoardState; readonly season: string }
+type Park = WithBoard<'park'>
+declare const boardCheck: engine.Check<BoardState>
+declare const parkConfig: GameConfig<Park>
+declare const ctx: engine.SetupContext<Park>
+const originalSeed: number = ctx.seed
+// @ts-expect-error the starting seed is immutable
+ctx.seed = 1
+const updates: engine.Changes<Park> = { changes: [], fields: { park: { route: [2] } } }
+const checks: GameConfig<Park>['mutableFields'] = { park: boardCheck }
+// @ts-expect-error mutable fields require all validators
+const missingCheck: GameConfig<Park>['mutableFields'] = {}
+// @ts-expect-error a validator must check the actual extension field type
+const mismatchedCheck: GameConfig<Park>['mutableFields'] = { park: (v): v is number => typeof v === 'number' }
+// @ts-expect-error a replacement must have the declared data type
+const mismatchedData: engine.Changes<Park> = { changes: [], fields: { park: { route: ['x'] } } }
+// @ts-expect-error only explicitly listed extension fields may change
+const fixed: engine.Changes<Park> = { changes: [], fields: { season: 'summer' } }
+// @ts-expect-error cannot register a base field
+const illegalBase: GameConfig<WithBoard<'park' | 'queue'>> = parkConfig
+// @ts-expect-error cannot register an undeclared field
+const unknownField: GameConfig<WithBoard<'unknown'>> = parkConfig
+// @ts-expect-error registration is unavailable without mutable
+const undeclared: GameConfig<DurakMatchState> = { ...durakConfig, mutableFields: checks }
+// @ts-expect-error immutable extension data cannot be mutated through a position
+parkConfig.advance = s => { s.park.route.push(1); return null }

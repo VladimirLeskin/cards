@@ -26,6 +26,18 @@ export function playerIdForSeat(index: number): string {
   return 'p' + (index + 1)
 }
 
+// Keep this list exhaustive even for optional engine fields absent from a given match.
+const reservedFields: Record<keyof State & string, true> = {
+  players: true, order: true, cards: true, zones: true, turn: true, pending: true, queue: true,
+  outcome: true, rng: true, nextId: true, history: true, counters: true, tokens: true, dice: true,
+}
+
+export function validateField(rules: Rules, key: string, value: unknown, path: Path) {
+  const checks = rules.mutableFields
+  requireValid(checks && has(checks, key), path)
+  checked(path, issue => checks[key]!(freeze(value), issue))
+}
+
 export function configure<S extends State>(config: GameConfig<S>): Rules {
   // A single, private dispatch table erases the game's type parameter. Entries
   // are checked here and every dynamic value is validated before dispatch.
@@ -40,6 +52,14 @@ export function configure<S extends State>(config: GameConfig<S>): Rules {
   }
   for (const key of ['validateSeat', 'orderAbilities'] as const) {
     requireValid(!(key in rules) || typeof rules[key] === 'function', [key])
+  }
+  if ('mutableFields' in rules) {
+    const checks = rules.mutableFields
+    requireValid(record(checks) && Object.keys(checks).length > 0, ['mutableFields'])
+    for (const [key, check] of Object.entries(checks)) {
+      requireValid(text(key) && !(key in reservedFields) && key !== 'prototype'
+        && typeof check === 'function', ['mutableFields', key])
+    }
   }
   for (const key of ['cards', 'resources', 'phases'] as const) {
     requireValid(record(rules[key]), [key])

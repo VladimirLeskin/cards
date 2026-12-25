@@ -60,6 +60,7 @@ export type MatchView = {
 }
 export type GameTypes = {
   action: Tagged; event: Tagged; cardData: object; seat?: PlayerInput; view: MatchView; query?: Tagged
+  mutable?: string
 }
 export type Defaults = { action: never; event: never; cardData: object; view: MatchView }
 declare const types: unique symbol
