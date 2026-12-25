@@ -19,10 +19,32 @@ export type ParkEvent =
   | { kind: 'sectorClosed'; cardId: string; result: 'done' | 'lost' }
   | { kind: 'sectorOpened'; cardId: string }
 
-type Offer = { id: string; definitionId: string; damage: number }
-type ParkView = Omit<MatchView, 'history'> & {
+export type Offer = { id: string; definitionId: string; damage: number }
+export type ParkPlayer = {
+  id: string
+  name: string
+  heroId: Hero
+  resources: { health: number; attack: number; samples: number; heal: number }
+  samplesHeld: number
+  hand: readonly Offer[]
+  play: readonly Offer[]
+  discard: readonly Offer[]
+  deckSize: number
+}
+export type ParkView = Omit<MatchView, 'players' | 'zones' | 'history'> & {
+  players: readonly ParkPlayer[]
   round: number
-  zones: { market: readonly (Offer | null)[] }
+  counters: { heroUsed: number; gunUsed: number }
+  supply: number
+  zones: {
+    market: readonly (Offer | null)[]
+    sector: Offer | null
+    parasites: readonly Offer[]
+    events: readonly Offer[]
+    done: readonly Offer[]
+    lost: readonly Offer[]
+    remaining: Record<keyof typeof stock, number>
+  }
   history: readonly (ParkEvent | { kind: 'hurt'; playerId: string; amount: number })[]
 }
 type CardData = { cost?: number; health?: number; attack?: number; stays?: boolean }
@@ -32,7 +54,7 @@ export interface ParkState extends MatchState<ParkEffect, {
   action: ParkAction; event: ParkEvent; seat: Seat; cardData: CardData; view: ParkView
 }> {
   readonly heroByPlayer: Readonly<Record<string, Hero>>
-  counters: { heroUsed: number; gunUsed: number }
+  counters: ParkView['counters']
   tokens: { sample: { supply: number; holders: Record<string, number> } }
 }
 export type ParkConfig = GameConfig<ParkState>
@@ -83,10 +105,10 @@ playable('serum', 'Сыворотка', 'item', 'Получите 2 сыворо
 playable('armor', 'Защитный костюм', 'item', 'Получите 1 атаку и 1 сыворотку.', { cost: 2 }, p => [add(p, 'attack', 1), add(p, 'heal', 1)])
 playable('laser', 'Лазерный резак', 'tool', 'Получите 2 атаки.', { cost: 3 }, p => [add(p, 'attack', 2)])
 playable('gadget', 'Полевой гаджет', 'tool', 'Получите 1 атаку и 1 образец.', { cost: 3 }, p => [add(p, 'attack', 1), add(p, 'samples', 1)])
-playable('intern', 'Стажёр', 'ally', 'Возьмите карту и получите жетон образца. Остаётся в игре.',
+playable('intern', 'Стажёр', 'ally', 'Возьмите карту и жетон, если он есть в запасе. Стажёр остаётся в игре.',
   { cost: 4, stays: true }, playerId =>
   [{ kind: 'takeOne', playerId }, { kind: 'grantSample', playerId }])
-playable('scalpel', 'Вскрытие', 'tool', 'Сбросьте верх рынка в изгнание и получите атаку, равную его цене.', { cost: 4 }, playerId => [{ kind: 'dissect', playerId }])
+playable('scalpel', 'Вскрытие', 'tool', 'Изгоните верхнюю карту колоды рынка и получите атаку по её цене. Если колода пуста, получите 1 атаку.', { cost: 4 }, playerId => [{ kind: 'dissect', playerId }])
 
 function parasite(key: string, name: string, text: string, hp: number, attack: number, reward: (p: string) => Step[]) {
   card(key, name, 'parasite', text, { health: hp, attack }, {
@@ -94,18 +116,18 @@ function parasite(key: string, name: string, text: string, hp: number, attack: n
     effects: ({ event }) => [...reward(event.playerId), { kind: 'spawn' }],
   })
 }
-parasite('mite', 'Клещ', 'Атака 1. После победы на его место выходит следующий паразит.', 4, 1, playerId => [{ kind: 'grantSample', playerId }])
-parasite('crawler', 'Ползун', 'Атака 1.', 5, 1, () => [])
-parasite('organ', 'Одержимый орган', 'Атака 2.', 6, 2, p => [add(p, 'samples', 2)])
-card('entrance', 'Вход в парк', 'sector', 'Сектор. Один паразит, одно осложнение за ход.', { health: 14 })
-card('core', 'Ядро аттракциона', 'sector', 'Два паразита. Два осложнения за ход. В начале хода активный герой получает 1 урон.', { health: 18 }, {
+parasite('mite', 'Клещ', 'Наносит 1 урон. За победу возьмите жетон, если он есть в запасе.', 4, 1, playerId => [{ kind: 'grantSample', playerId }])
+parasite('crawler', 'Ползун', 'Наносит 1 урон. За победу нет награды.', 5, 1, () => [])
+parasite('organ', 'Одержимый орган', 'Наносит 2 урона. За победу получите 2 образца для покупок.', 6, 2, p => [add(p, 'samples', 2)])
+card('entrance', 'Вход в парк', 'sector', 'При открытии выходит один паразит. Каждый ход открывайте одно осложнение.', { health: 14 })
+card('core', 'Ядро аттракциона', 'sector', 'При открытии выходят два паразита. В начале хода герой получает 1 урон, затем открываются два осложнения.', { health: 18 }, {
   id: 'enterCore', kind: 'triggered', on: 'sectorOpened', scope: 'eventCard',
   effects: [{ kind: 'spawn' }, { kind: 'spawn' }],
 })
 card('spasm', 'Спазм', 'complication', 'Активный герой получает 1 урон.', {})
-card('infestation', 'Заражение', 'complication', 'Выходит паразит.', {})
+card('infestation', 'Заражение', 'complication', 'Выходит паразит. Если их уже три, паразиты захватывают сектор.', {})
 card('fever', 'Лихорадка', 'complication', 'Каждый герой получает 1 урон.', {})
-card('collapse', 'Отказ системы', 'complication', 'Сбросьте карту или получите 2 урона.', {})
+card('collapse', 'Отказ системы', 'complication', 'Сбросьте одну карту с руки. Если рука пуста, получите 2 урона.', {})
 export { cards }
 
 export function afterReveal(n: number, first = 0): Step[] {

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import * as engine from '@deckforge/engine'
 import { Game, GameError, isAction, playerIdForSeat, type GameConfig, type MatchState, type Position } from '@deckforge/engine'
 import { durakConfig, type DurakMatchState } from './fixtures/durak.js'
-import { parkConfig } from './fixtures/park.js'
 
 const options = { seed: 1, players: [{ name: 'Аня' }, { name: 'Боря' }] }
 const code = (name: GameError['code']) => (e: unknown) => e instanceof GameError && e.code === name
@@ -34,17 +33,6 @@ test('static ability effects are checked before their first activation', () => {
     abilities: [{ id: 'a', kind: 'activated', scope: { zoneKinds: ['hand'] }, effects: [{ kind: 'draw' }] }] } }
   assert.throws(() => new Game<DurakMatchState>({ ...durakConfig, cards: cards as never }),
     { code: 'invalidConfig', path: ['cards', 'bad', 'abilities', 0, 'effects', 0, 'fromZoneId'] })
-})
-
-test('seats are checked before setup and the failing input path is retained', () => {
-  let calls = 0
-  const game = new Game({ ...parkConfig, setup(ctx) { calls++; return parkConfig.setup(ctx) } })
-  assert.throws(() => game.createMatch({ seed: 1, players: [{ name: 'A' }, { name: 'B', heroId: 'missing' as never }] }),
-    { code: 'invalidOptions', path: ['players', 1, 'heroId'] })
-  assert.throws(() => game.createMatch({ ...options, players: [{ name: 'A', id: 'p2' } as { name: string }] }),
-    { code: 'invalidOptions', path: ['players', 0, 'id'] })
-  assert.throws(() => game.createMatch({ ...options, seed: NaN }), code('invalidOptions'))
-  assert.equal(calls, 0)
 })
 
 test('command validation and submit do not enumerate candidates and reject extra input fields', () => {

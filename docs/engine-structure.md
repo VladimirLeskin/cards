@@ -35,11 +35,10 @@ packages/engine/
     abilities.test.ts     источники, активация и расчёты
     scenarios/
       durak.test.ts
-      anatomy-park.test.ts
     fixtures/             описания проверочных игр и чтение сценариев
 ```
 
-`test/fixtures/` содержит правила, нужные для проверок. Партии и контрольные позиции берём из `docs/examples/`. Тесты не импортируют приложения и не входят в сборку пакета.
+`test/fixtures/` содержит правила «Дурака». [Контрольная партия «Анатомического парка»](../apps/anatomy-park/test/anatomy-park.test.ts) проверяет те же [правила](../apps/anatomy-park/src/park.ts), что и приложение. Партии и контрольные позиции берём из `docs/examples/`. Тесты движка не импортируют приложения и не входят в сборку пакета.
 
 ## Направление зависимостей
 
@@ -170,4 +169,4 @@ export type { GameConfig, Plan, SetupContext, CreateOptions, SubmitResult } from
 
 - TypeScript 5.9.3 в строгом режиме выпустил декларации. Примеры обеих игр проверены с импортом из корня пакета сначала по исходникам, затем по выпущенным `.d.ts`.
 - Проверен точный набор из четырёх экспортируемых значений. Компилятор отклонил 28 намеренно ошибочных примеров и пять дополнительных обращений — создание `new Match`, импорт внутреннего файла, дополнительной точки входа, старой фабрики и служебного типа.
-- На собранном пакете дополнительно проверены [публичные типы](../packages/engine/test/public-api.ts), [доступные значения](../packages/engine/test/match.test.ts), [«Дурак»](../packages/engine/test/scenarios/durak.test.ts) и [«Парк»](../packages/engine/test/scenarios/anatomy-park.test.ts).
+- На собранном пакете дополнительно проверены [публичные типы](../packages/engine/test/public-api.ts), [доступные значения](../packages/engine/test/match.test.ts), [«Дурак»](../packages/engine/test/scenarios/durak.test.ts) и [«Парк»](../apps/anatomy-park/test/anatomy-park.test.ts).

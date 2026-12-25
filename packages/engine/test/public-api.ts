@@ -2,7 +2,6 @@
 import * as engine from '@deckforge/engine'
 import type { Action, GameConfig, Match, MatchState, MatchView } from '@deckforge/engine'
 import { durakConfig, type DurakMatchState } from './fixtures/durak.js'
-import { parkConfig, type ParkState } from './fixtures/park.js'
 
 const game = new engine.Game(durakConfig)
 const match: Match<DurakMatchState> = game.restoreMatch({} as unknown)
@@ -27,9 +26,10 @@ match.save().zones.deck!.cardIds.pop()
 // @ts-expect-error handler table cannot omit kinds
 const missing: GameConfig<DurakMatchState>['actions'] = { take: durakConfig.actions.take }
 // @ts-expect-error rules cannot replace engine fields
-const illegal: engine.Changes<ParkState> = { changes: [], fields: { queue: [] } }
+const illegal: engine.Changes<DurakMatchState> = { changes: [], fields: { queue: [] } }
+declare const other: GameConfig<MatchState>
 // @ts-expect-error state and contract are linked
-const wrong: GameConfig<DurakMatchState> = parkConfig
+const wrong: GameConfig<DurakMatchState> = other
 type Reserved = MatchState<never, { action: { kind: 'choose' }; event: never; cardData: object; view: MatchView }>
 // @ts-expect-error choose is reserved
 const clash: GameConfig<Reserved> = {} as GameConfig<MatchState>

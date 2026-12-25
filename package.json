@@ -4,11 +4,12 @@
   "type": "module",
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test -w @deckforge/engine && npm test -w @deckforge/drunkard",
+    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test -w @deckforge/engine && npm test -w @deckforge/drunkard && npm test -w @deckforge/anatomy-park",
     "typecheck": "tsc --noEmit --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --target es2022 --module nodenext docs/examples/public-api.ts",
     "build": "npm run build:pages",
     "build:drunkard": "npm run build -w @deckforge/engine && npm run build -w @deckforge/drunkard",
-    "build:pages": "npm run build:drunkard && node scripts/build-pages.mjs"
+    "build:anatomy-park": "npm run build -w @deckforge/engine && npm run build -w @deckforge/anatomy-park",
+    "build:pages": "npm run build:drunkard && npm run build -w @deckforge/anatomy-park && node scripts/build-pages.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"
