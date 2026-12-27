@@ -5,7 +5,7 @@ import { build } from 'esbuild'
 const [page, bundle] = await Promise.all([
   readFile('index.html', 'utf8'),
   build({
-    entryPoints: ['src/main.ts', 'src/table.css'], outdir: 'dist', write: false,
+    entryPoints: ['src/main.ts', 'src/styles.css'], outdir: 'dist', write: false,
     bundle: true, minify: true, platform: 'browser', target: 'es2022', format: 'iife',
   }),
 ])

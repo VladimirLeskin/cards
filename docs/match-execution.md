@@ -34,6 +34,7 @@ type Initial<S extends State> =
 
 type Seat = { readonly id: PlayerId; readonly name: string; readonly input: unknown };
 type SetupContext = {
+  readonly seed: number;
   seats: readonly Seat[];
   nextCardId(): CardId;
   shuffle<T>(items: readonly T[]): T[];

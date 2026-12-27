@@ -36,7 +36,7 @@ export class Game<S extends State = MatchState> {
     const setup = () => {
       try {
         return rules.setup({
-          seats,
+          seats, seed,
           nextCardId() {
             requireValid(preparing)
             return 'c' + nextId++
