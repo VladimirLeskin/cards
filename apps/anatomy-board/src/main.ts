@@ -15,7 +15,7 @@ const bar = document.querySelector<HTMLElement>('#bar')!
 const dialog = document.querySelector<HTMLDialogElement>('#panel')!
 dialog.addEventListener('close', () => { if (!dialog.open) dialog.replaceChildren() })
 const toast = document.querySelector<HTMLElement>('#toast')!
-const key = 'deckforge.anatomy-board.1'
+const key = 'deckforge.anatomy-board.2'
 let team = ['rick', 'morty'], advanced = false, hidden = true
 let match: BoardMatch | undefined, state: View | undefined, selected: Selection = {}
 let timer = 0
@@ -325,7 +325,7 @@ function load() {
   if (data) {
     try {
       const snapshot = JSON.parse(data)
-      match = boardGame(snapshot.advanced ?? snapshot.park?.advanced).restoreMatch(snapshot)
+      match = boardGame(snapshot.advanced).restoreMatch(snapshot)
       return sync(true, match.actorId)
     } catch { say('Сохранение не удалось прочитать. Можно начать новую партию.') }
   }

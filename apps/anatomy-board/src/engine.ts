@@ -162,7 +162,7 @@ function valid(s: S, advanced: boolean) {
 export function game(advanced: boolean) {
   if (typeof advanced !== 'boolean') throw new GameError('invalidOptions', ['advanced'])
   return new Game<ParkState>({
-    name: 'Анатомический парк', playerCount: { min: 2, max: 4 }, shuffleMode: 'uniform',
+    name: 'Анатомический парк', playerCount: { min: 2, max: 4 },
     resources: { points: { id: 'points', name: 'Победные очки' } }, cards: definitions(),
     phases: {
       initiative: { id: 'initiative', name: 'Первый ход' }, move: { id: 'move', name: 'Перемещение' },

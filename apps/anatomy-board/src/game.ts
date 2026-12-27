@@ -1,7 +1,6 @@
 import { GameError, type Action, type Match } from '@deckforge/engine'
 import { heroes } from './catalog.js'
 import { game } from './engine.js'
-import { verifyLegacy } from './legacy.js'
 import { actor, contents, natural, record, same, text, type ParkState } from './model.js'
 import { screen } from './view.js'
 
@@ -37,24 +36,6 @@ export function startGame(ids: string[], advanced: boolean, seed: number) {
 
 function invalid(): never { throw new GameError('invalidSnapshot') }
 
-function migrate(raw: Record<string, unknown>, advanced: boolean) {
-  const { park, rng, history } = raw
-  if (!record(park) || park.advanced !== advanced || !Array.isArray(park.players) ||
-      !natural(rng) || !Array.isArray(history)) return invalid()
-  const names = park.players.map(p => record(p) && text(p.hero) ? p.hero : invalid())
-  const match = startGame(names, advanced, rng), ids: string[] = []
-  for (const fact of history) {
-    if (!record(fact) || !text(fact.id)) return invalid()
-    const n = Number(fact.id.split('-')[1])
-    if (!natural(n) || fact.id !== 'm' + ids.length + '-' + n) return invalid()
-    const action = match.getAvailableActions(match.actorId)[n]
-    if (!action || !match.submit(match.actorId, action).ok) return invalid()
-    ids.push(fact.id)
-  }
-  if (!verifyLegacy(raw, match.save(), ids)) return invalid()
-  return match
-}
-
 export function boardGame(advanced: boolean) {
   const rules = game(advanced)
   return {
@@ -64,7 +45,6 @@ export function boardGame(advanced: boolean) {
     restoreMatch(raw: unknown) {
       try {
         if (!record(raw)) return invalid()
-        if ('park' in raw) return migrate(raw, advanced)
         const { initialSeed, commands, ...snapshot } = raw
         if (!natural(initialSeed) || !Array.isArray(commands)) return invalid()
         const restored = rules.restoreMatch(snapshot), s = restored.save()

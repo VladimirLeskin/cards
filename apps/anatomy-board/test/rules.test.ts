@@ -29,16 +29,6 @@ test('Состав, стартовые квадраты, закрытые пла
     assert.throws(() => start(seats), { code: 'invalidOptions' })
 })
 
-test('Раздача из старой партии сохраняется и при разнице между алгоритмами перемешивания', () => {
-  // A scaled index gives another deal for this seed. The board used equal-width buckets.
-  const m = start(['morty', 'rick'], false, 209858)
-  assert.deepEqual(zone(m, 'p1:hand'), ['grill', 'capillary', 'diving'])
-  assert.deepEqual(zone(m, 'p2:hand'), ['station4', 'exit0', 'exit2'])
-  assert.equal(zone(m, 'deck')[7], 'rapids')
-  assert.deepEqual(view(m).initiative, [2, 4])
-  assert.equal(m.save().rng, 2419455418)
-})
-
 test('Одинаковые ходы воспроизводимы, подменённая цель и повторный запрос не меняют состояние', () => {
   const m = table(), copy = resume(m)
   const before = m.save()

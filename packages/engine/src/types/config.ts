@@ -65,9 +65,6 @@ type Config<S extends State> = {
   outcome: (s: Position<S>) => ReadData<Outcome> | null
   view: (s: Position<S>, viewerId: PlayerId) => ReadData<Api<S>['view']>
   validateState: Check<Position<S>, Inspect<S>>
-  // The default preserves existing seeded replays. Uniform shuffles use the same
-  // rejection sampling as dice, during both setup and play.
-  shuffleMode?: 'scaled' | 'uniform'
   maxAutoSteps?: number
 }
 

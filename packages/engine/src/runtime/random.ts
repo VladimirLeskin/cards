@@ -1,16 +1,16 @@
 type Generator = { rng: number }
 const range = 0x1_0000_0000
 
-// The generator sequence is part of the seeded replay format.
+// Keep the generator and shuffle sequence in sync with the Anatomy Park replay.
 function next(generator: Generator): number {
   generator.rng = (Math.imul(generator.rng, 1664525) + 1013904223) >>> 0
   return generator.rng
 }
 
-export function shuffle<T>(generator: Generator, items: readonly T[], mode: 'scaled' | 'uniform' = 'scaled'): T[] {
+export function shuffle<T>(generator: Generator, items: readonly T[]): T[] {
   const result = items.slice()
   for (let i = result.length - 1; i > 0; i--) {
-    const j = mode === 'uniform' ? rollFace(generator, i + 1) : Math.floor(next(generator) * (i + 1) / range)
+    const j = Math.floor(next(generator) * (i + 1) / range)
     const item = result[i]!
     result[i] = result[j]!
     result[j] = item

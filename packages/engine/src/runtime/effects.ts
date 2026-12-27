@@ -147,8 +147,7 @@ function change(values: Record<string, number>, name: string, delta: number) {
   return { before, after }
 }
 
-export function applyBuiltin(state: State, effect: unknown, resources: Catalog<Named>,
-  shuffleMode?: 'scaled' | 'uniform'): BuiltinEvent | null {
+export function applyBuiltin(state: State, effect: unknown, resources: Catalog<Named>): BuiltinEvent | null {
   requireValid(validateBuiltin(state, effect, resources, (...path) => {
     throw Error('Invalid effect at ' + path.join('.'))
   }))
@@ -160,7 +159,7 @@ export function applyBuiltin(state: State, effect: unknown, resources: Catalog<N
       const { zoneId } = effect
       const zone = state.zones[zoneId]!
       if (zone.cardIds.length < 2) return null
-      zone.cardIds = shuffle(state, zone.cardIds, shuffleMode)
+      zone.cardIds = shuffle(state, zone.cardIds)
       return { kind: 'zoneShuffled', zoneId }
     }
     case 'setCardOwner': {

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { boardGame, startGame, type BoardMatch, type View } from '../src/game.js'
@@ -130,30 +129,49 @@ for (const advanced of [false, true]) {
   })
 }
 
-test('Старое сохранение посреди закрытого обмена восстанавливает адресата и не раскрывает чужой ответ', () => {
-  // Captured at 67f360d, after Rick selected a tile, before Morty answered.
-  const legacy = JSON.parse(readFileSync(new URL('./legacy-exchange.json', import.meta.url), 'utf8'))
-  const m = boardGame(true).restoreMatch(legacy)
+test('Сохранение посреди закрытого обмена восстанавливает адресата и не раскрывает чужой ответ', () => {
+  const m = startGame(two, true, 2)
+  apply(m, 'stay')
+  apply(m, 'build', 'clot')
+  apply(m, 'accept')
+  const alternative = resume(m)
+  const offers = view(m).moves.filter(a => a.kind === 'passTile')
+  assert.equal(offers.length, 2)
+  apply(m, 'passTile', offers[0]!.tile)
+  apply(alternative, 'passTile', offers[1]!.tile)
+
   const s = m.save()
-  assert.equal(s.pending?.kind, 'joint')
-  assert.deepEqual(s.turn.playerIds, ['p1'])
-  assert.equal(m.actorId, 'p2')
-  assert.equal(m.getView('p1').decision?.status, 'waiting')
-  assert.deepEqual(m.getAvailableActions('p1'), [])
-  const v = view(m)
+  const pending = s.pending
+  assert.ok(pending?.kind === 'joint')
+  const [rick, morty] = pending.requests
+  const first = rick!.answerId
+  assert.ok(first)
+  assert.equal(morty!.answerId, null)
+  assert.ok(s.zones['p1:hand']!.cardIds.includes(first))
+
+  const copy = resume(m)
+  assert.deepEqual(copy.save(), s)
+  assert.deepEqual(copy.save().turn.playerIds, ['p1'])
+  assert.equal(copy.actorId, 'p2')
+  assert.equal(copy.getView('p1').decision?.status, 'waiting')
+  assert.deepEqual(copy.getAvailableActions('p1'), [])
+  const v = view(copy)
   assert.equal(v.decision?.status, 'choose')
   assert.ok(v.moves.every(a => a.action.kind === 'choose'))
   assert.ok(!JSON.stringify(v).includes('answerId'))
   assert.deepEqual(v.players[0]!.hand, [])
-  const first = s.pending?.kind === 'joint' && s.pending.requests[0]!.answerId
-  assert.ok(first)
-  const copy = resume(m)
+  // Morty must see exactly the same choices regardless of which square Rick offered.
+  assert.deepEqual(v, view(alternative))
+
+  const otherId = rick!.options.find(o => o.id !== first)!.id
+  const forged = { ...s, pending: { ...pending, requests: [{ ...rick, answerId: otherId }, morty] } }
+  assert.throws(() => boardGame(true).restoreMatch(forged), { code: 'invalidSnapshot' })
+
   apply(m, 'passTile')
   apply(copy, 'passTile')
-  assert.deepEqual(m.save(), copy.save())
-  assert.ok(m.save().zones['p2:hand']!.cardIds.includes(first))
-  assert.equal(m.save().cards[first]!.ownerId, 'p2')
-  assert.equal(m.save().commands.at(-1)!.action.kind, 'choose')
-  legacy.park.queue.find((q: { kind: string }) => q.kind === 'deliver').tile = 'valve'
-  assert.throws(() => boardGame(true).restoreMatch(legacy), { code: 'invalidSnapshot' })
+  const result = copy.save()
+  assert.deepEqual(result, m.save())
+  assert.ok(result.zones['p2:hand']!.cardIds.includes(first))
+  assert.equal(result.cards[first]!.ownerId, 'p2')
+  assert.equal(result.commands.at(-1)!.action.kind, 'choose')
 })
