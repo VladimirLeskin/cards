@@ -110,6 +110,8 @@ function save() {
 function sync(cover: boolean, viewer = save()) {
   state = match!.getView(viewer)
   hidden = cover && !state.result && !practice
+  // The dialog's close event can arrive after the next player's handoff.
+  if (hidden) dialog.replaceChildren()
   selected = {}
   resetMap()
   draw()
