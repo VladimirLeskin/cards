@@ -1,0 +1,135 @@
+@media(max-height:800px) and (min-width:951px){
+  :root{--bar:57px;--gap:10px}
+  .setup{padding:21px 26px}.setup h2{font-size:30px}
+  .pick .portrait{width:clamp(62px,10.5vh,85px)}
+  .pick{padding:6px;gap:1px;font-size:17px}
+  .setup>p{margin-top:7px;font-size:14px}
+  .roster{margin:14px 0;gap:9px}
+  .setup .description{font-size:13px;min-height:1.75em}
+  .setup .link{margin:15px auto 0}
+  .start{min-height:45px;padding:8px}
+  .poster{min-height:520px}
+  .title{top:3%}
+  .subject{gap:4px;padding-block:9px}
+  .subject strong{font-size:17px}
+  .command{padding:10px 12px}.command p{font-size:14px}
+  .command button{font-size:15px;min-height:40px;padding:8px 13px}
+  .shop{max-height:58vh}
+  .foe .portrait{width:74px}
+  .fan{min-height:167px}
+  .row h2{font-size:21px}
+  .player-name{font-size:17px}
+  .library{gap:8px}
+}
+@media(max-width:1180px){
+  :root{--gutter:20px;--gap:10px}
+  .table{grid-template-columns:minmax(0,1.65fr) minmax(346px,1fr)}
+  .command{padding:10px;gap:9px}.command p{font-size:14px}
+  .actions button{font-size:14px;padding:7px 10px}
+  .command .label,.subject .label{font-size:10px}
+  .library{padding:16px 13px}
+  .member{padding:6px 10px}
+  .shop{gap:8px}
+  .cost{height:25px;width:25px;font-size:15px}
+  .type{font-size:10px;padding:3px}
+  .shop .card{padding:9px 5px}
+  .card strong{font-size:14px}
+  .fan .card{min-width:103px}
+  .fan small{font-size:11px}
+  .poster .sky{width:115%;bottom:4%}
+}
+@media(max-width:950px){
+  :root{--bar:60px}
+  .lobby{grid-template-columns:1fr;padding:0 12px 30px}
+  .poster{min-height:0;height:clamp(277px,55vw,415px);overflow:hidden}
+  .sky,.poster .sky{width:100%;height:100%;bottom:-10%;left:0}
+  .title{top:0}
+  h1{font-size:clamp(34px,6.1vw,56px);line-height:.98;margin-top:8px}
+  .ornament{font-size:11px}
+  .facts{bottom:2.5%;font-size:14px}
+  .setup{width:min(100%,555px);margin:auto;padding:22px}
+  .pick{padding:7px;gap:2px}.pick .portrait{width:76px}
+  .table{grid-template-columns:minmax(0,1fr);grid-template-areas:'party' 'threats' 'command' 'hand' 'recent' 'library';grid-template-rows:auto auto auto auto auto auto;min-height:0}
+  .library{padding:16px 20px 20px}
+  .shop{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:152px}
+  .subject{min-height:198px}
+  .subject strong{font-size:18px}
+  .foe .portrait{width:75px}
+  .reverse{width:60px}
+  .resources{font-size:13px;gap:8px}
+  .member .portrait{width:39px}
+  .fan{min-height:178px}.member{padding:5px 8px;gap:4px}
+  .party:has(:nth-child(4)) .member{grid-template-columns:1fr;justify-items:center;gap:2px}
+  .party:has(:nth-child(4)) .portrait{grid-row:auto}
+  .player-name{font-size:16px}
+}
+@media(max-width:700px){
+  :root{--gutter:12px;--bar:52px;--gap:8px}
+  #bar{gap:10px}.brand{font-size:12px;gap:7px}.brand .icon{width:22px}
+  .running-title,nav .tool span{display:none}
+  .tool{padding:8px;min-height:34px}
+  nav{gap:6px}
+  .party:has(:nth-child(3)) .member{grid-template-columns:1fr;justify-items:center;gap:2px;padding:5px 0}
+  .party:has(:nth-child(3)) .portrait{grid-row:auto;width:33px}
+  .party:has(:nth-child(3)) .player-name{font-size:14px}
+  .party:has(:nth-child(3)) .resources{font-size:11px;gap:5px}
+  .party:has(:nth-child(3)) .resources span{gap:1px}
+  .shop{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,clamp(145px,36vw,190px));max-height:none;gap:12px 8px}
+  .library{padding:14px}
+  .threats{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:'place foe' 'event event'}
+  .place{grid-area:place}.foe,.subject.empty{grid-area:foe}
+  .subject{min-height:149px;gap:5px;padding:7px}
+  .subject .label{font-size:10px}.subject strong{font-size:16px}
+  .foe .portrait{width:58px}.foe-health{font-size:13px}.slots i{width:21px;height:21px;font-size:13px}
+  .event{grid-area:event;min-height:65px;display:grid;grid-template-columns:62px minmax(0,1fr);justify-items:start;text-align:left;gap:2px 6px}
+  .event .reverse,.event .picture{grid-column:1;grid-row:1/4;justify-self:center}
+  .event .reverse{width:29px}
+  .event .caption{font-size:12px}
+  .actions{gap:8px;width:100%}.actions button{flex:1;min-height:39px;font-size:16px}
+  .command{flex-direction:column;align-items:flex-start;padding:11px 12px;gap:8px}
+  .command p{font-size:14px;margin-top:3px}
+  .actions:empty{display:none}
+  .row h2{font-size:19px}
+  .hand .row h2{font-size:17px}
+  .zones{gap:9px;font-size:12px}.link{font-size:12px}
+  .fan{min-height:161px;gap:8px;padding-top:5px;scroll-snap-type:x proximity}
+  .fan .card{min-width:clamp(110px,29vw,140px);scroll-snap-align:start}
+  .recent{font-size:13px;padding:3px}
+  .roster{gap:9px;margin:14px 0}
+  .setup h2{font-size:27px}
+  .setup>p{font-size:14px;margin:7px auto 0}
+  .setup .description{font-size:12px;margin:7px 0;min-height:2em}
+  .setup{padding:18px}
+  .setup .link{margin:14px auto 0}
+  .pick{font-size:17px}.pick .portrait{width:66px}
+  .order{top:6px;left:6px;width:20px;height:20px;font-size:14px}
+  .candidate .tool{right:3px;top:3px}
+  .levels button{font-size:12px;min-height:35px}
+  .start{min-height:44px;font-size:19px}
+  .facts{font-size:12px;gap:8px}
+  .ornament{font-size:10px;gap:10px}
+  .sky,.poster .sky{width:120%;left:-10%;height:76%;bottom:-1%}
+  .content{padding:16px}
+  .content,.entry{font-size:14px}
+  .detail .card{width:125px;height:166px;margin-right:12px}
+  .detail .card strong{font-size:15px}
+  dialog header{padding:12px 14px}
+}
+@media(max-width:380px){
+  :root{--gap:6px;--gutter:8px}
+  .poster{height:250px}h1{font-size:31px}
+  .facts{font-size:11px}
+  .setup{padding:15px 12px}
+  .levels button{font-size:11px}
+  .pick .portrait{width:57px}
+  .member .portrait{width:34px}.resources{font-size:12px}
+  .party:has(:nth-child(3)) .resources{font-size:10px;gap:2px}
+  .party:has(:nth-child(3)) .player-name{font-size:12px}
+  .hand .row h2{font-size:15px}
+  .zones,.zones .link{font-size:11px;gap:7px}
+  .actions button{font-size:14px}
+  .subject .label{font-size:9px}
+  .shop .card strong{font-size:13px}
+  .library{padding:14px 12px}
+  .setup h2{font-size:24px}
+}

@@ -3,11 +3,17 @@ import { boardGame, startGame, type BoardMatch, type View } from './game.js'
 import { tileAt } from './geometry.js'
 import { about, button, cmd, finished, help, heroInfo, lobby, passScreen, planInfo, prize,
   short, tileInfo, tool, topbar, variant } from './screens.js'
-import { table, targets, type Selection } from './table.js'
+import { feedback } from './feedback.js'
+import { animateMove, measure } from './motion.js'
+import { flights } from './transitions.js'
+import { coach, highlight, lessonAt, type Practice } from './coach.js'
+import { lessonMove, lessonSummary } from './tutorial.js'
+import { table, targets, type Notice, type Selection } from './table.js'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const bar = document.querySelector<HTMLElement>('#bar')!
 const dialog = document.querySelector<HTMLDialogElement>('#panel')!
+dialog.addEventListener('close', () => { if (!dialog.open) dialog.replaceChildren() })
 const toast = document.querySelector<HTMLElement>('#toast')!
 const key = 'deckforge.anatomy-board.1'
 let team = ['rick', 'morty'], advanced = false, hidden = true
@@ -24,10 +30,34 @@ function panel(title: string, html: string) {
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
 }
-function showResult() {
-  if (state?.result) panel('Итоги партии', finished(state))
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+let practice: Practice | undefined
+let notice: Notice | undefined
+let playing: ReturnType<typeof animateMove> | undefined
+const motionKey = 'deckforge.anatomy-board.motion'
+let motion = !reduced.matches
+try { motion = localStorage.getItem(motionKey) !== 'off' && !reduced.matches } catch { /* Optional setting. */ }
+function setMotion(value: boolean) {
+  motion = value
+  document.body.classList.toggle('static', !value)
 }
+setMotion(motion)
+reduced.addEventListener('change', () => {
+  if (reduced.matches) { setMotion(false); playing?.stop() }
+})
 
+function showResult() {
+  if (state?.result) panel(practice ? 'Обучение завершено' : 'Итоги партии',
+    finished(state, practice ? { text: lessonSummary.text, resume: !!practice.original } : undefined))
+}
+function rulesPanel() {
+  panel('Как играть', `<div class="options">
+    ${!practice ? button('lesson', 'Пройти обучение', 'btn', 'book') : ''}
+    <button class="btn" data-ui="motion" aria-pressed="${motion}">Анимации ${motion ? 'включены' : 'выключены'}</button>
+    </div>${!practice && state ? '<small>Обучение проходит отдельно. Ваша партия сохранится.</small>' : ''}
+    <p>В «Стопке» лежат квадраты для добора. «Сброс» пополняется при сбросе с руки и розыгрыше фокус-групп. Морти возвращает лишний квадрат под стопку. Реакции организма берутся из отдельной колоды.</p>
+    ${help}`)
+}
 let scale = 1, panX = 0, panY = 0
 function fit() {
   const box = app.querySelector<HTMLElement>('.map')
@@ -47,58 +77,108 @@ function fit() {
 }
 function resetMap() { scale = 1; panX = 0; panY = 0 }
 const observer = new ResizeObserver(fit)
-function draw() {
+function draw(resolution?: View) {
   observer.disconnect()
-  const v = state
+  const v = resolution ?? state
   const scroll = app.querySelector('.cards')?.scrollLeft ?? 0
-  bar.innerHTML = topbar(!!v, !!v && !hidden)
-  app.innerHTML = v ? (hidden ? passScreen(v) : table(v, selected)) : lobby(team, advanced)
+  const tip = practice && v && !v.result && !resolution ? coach(v, practice.index, selected) : undefined
+  bar.innerHTML = resolution ? `<div class="brand">DECKFORGE</div><nav>${button('skip-animation','Пропустить','btn','arrow')}</nav>` :
+    topbar(!!v, !!v && !hidden, !!practice)
+  app.inert = !!resolution
+  // Hold the previous viewport during a flight, even when the controls below
+  // the board collapse. A new track may extend beyond these bounds.
+  const previous = resolution && app.querySelector<HTMLElement>('.map')
+  const display = { ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
+    ...(previous ? { bounds: previous.dataset.bounds!.split(' '), height: previous.offsetHeight } : {}) }
+  app.innerHTML = v ? (hidden ? passScreen(v, notice) : table(v, selected, display)) : lobby(team, advanced)
   const box = app.querySelector('.map')
   if (box) { observer.observe(box); fit() }
   const hand = app.querySelector('.cards')
   if (hand) hand.scrollLeft = scroll
+  if (tip) highlight(app, tip)
 }
 
-function sync(cover: boolean) {
+function save() {
   const data = match!.save()
-  state = match!.getView(data.turn.playerIds[0]!)
-  hidden = cover && !state.result
+  if (!practice) {
+    try { localStorage.setItem(key, JSON.stringify(data)) }
+    catch { say('Хранилище недоступно. Игра продолжится без автосохранения.') }
+  }
+  return data.turn.playerIds[0]!
+}
+function sync(cover: boolean, viewer = save()) {
+  state = match!.getView(viewer)
+  hidden = cover && !state.result && !practice
   selected = {}
   resetMap()
   draw()
   if (hidden) window.scrollTo(0,0)
   if (state.result) showResult()
-  try { localStorage.setItem(key, JSON.stringify(data)) }
-  catch { say('Хранилище недоступно. Игра продолжится без автосохранения.') }
 }
-function submit(id: string) {
-  if (!state || !match || hidden) return
-  const who = state.viewerId
-  const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const before = new Map(Array.from(app.querySelectorAll<HTMLElement>('[data-piece]'), el =>
-    [el.dataset.piece, el.getBoundingClientRect()] as const))
+
+function runLesson(index = 0) {
+  dialog.close()
+  practice = { index, original: practice ? practice.original : match }
+  notice = undefined
+  match = lessonAt(index)
+  window.scrollTo(0,0)
+  sync(false)
+}
+function leaveLesson() {
+  dialog.close()
+  match = practice!.original
+  practice = state = notice = undefined
+  selected = {}
+  window.scrollTo(0,0)
+  if (match) sync(true, match.save().turn.playerIds[0]!)
+  else draw()
+}
+
+async function submit(id: string) {
+  if (!state || !match || hidden || playing) return
+  const before = state, who = before.viewerId
+  const move = before.moves.find(m => m.id === id)
+  if (!move || (practice && lessonMove(before, practice.index).id !== id)) return
+  const frames = motion && typeof Element.prototype.animate === 'function' ? measure(app) : undefined
   const result = match.submit(who, { kind: 'move', id })
   if (!result.ok) return say('Ход недоступен. Выберите другой вариант.')
   dialog.close()
-  const current = match.getView(who)
-  sync(current.turn.playerIds[0] !== who)
-  if (hidden || !motion) return
-  for (const el of app.querySelectorAll<HTMLElement>('[data-piece]')) {
-    const start = before.get(el.dataset.piece)
-    if (!start) continue
-    const end = el.getBoundingClientRect()
-    const dx = start.left - end.left, dy = start.top - end.top
-    if (Math.hypot(dx, dy) < 3) continue
-    el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'translate(0,0)' }],
-      { duration: 280, easing: 'cubic-bezier(.2,.8,.3,1)' })
+  // Persist the committed position before the first frame. Motion never submits commands.
+  const next = save()
+  const after = match.getView(who)
+  notice = feedback(before, move, after)
+  if (practice) practice.index++
+  selected = {}
+  resetMap()
+  try {
+    const plan = frames && flights(before, move, after)
+    if (frames && plan?.length) {
+      // Retain this player's perspective through the last flight. The next hand
+      // is only rendered after the privacy screen has been dismissed.
+      draw({ ...after, active: before.active, result: null, moves: [], prompt: '' })
+      const cards = app.querySelector('.cards')
+      if (cards && plan.some(f => f.to.startsWith('tile:'))) cards.scrollLeft = cards.scrollWidth
+      playing = animateMove(app, frames, plan, notice)
+      await playing.done
+    }
+  } finally {
+    playing?.stop()
+    playing = undefined
+    sync(next !== who, next)
   }
 }
+window.addEventListener('resize', () => playing?.stop())
+document.addEventListener('visibilitychange', () => { if (document.hidden) playing?.stop() })
 function chooseTile(id: string) {
   const v = state!, t = tiles[id]!
   const options = v.moves.filter(m => m.kind !== 'build' && m.tile === id)
   if (options.length) {
     const words: Record<string,string> = { reveal: 'Показать · +1 ПО', passTile: 'Передать соседу', return: 'Под стопку', discard: 'Сбросить' }
-    return panel(t.name, tileInfo(t) + cmd(options[0]!.id, words[options[0]!.kind]!, 'primary wide'))
+    const option = options[0]!
+    const destination = option.kind === 'discard' ? 'Квадрат уйдёт в сброс.' :
+      option.kind === 'return' ? 'Квадрат ляжет под стопку, откуда его можно будет взять снова.' : v.prompt
+    return panel(t.name, tileInfo(t) + `<p>${destination}</p>` +
+      cmd(option.id, words[option.kind]!, 'primary wide' + (practice ? ' guide-target' : '')))
   }
   if (id === selected.focus || id === selected.tile) { selected = {}; draw(); return }
   if (v.moves.some(m => m.focus === id)) { selected = { focus: id }; draw(); return }
@@ -129,13 +209,33 @@ function controls(ui: string) {
   const v = state
   if (ui.startsWith('hero/')) {
     const h = ui.slice(5)
-    return panel(heroes[h]!.name, heroInfo(h, v))
+    return panel(heroes[h]!.name, heroInfo(h, practice && v ? { ...v, moves: [] } : v))
   }
   switch (ui) {
-    case 'help': return panel('Как играть', help)
+    case 'help': return rulesPanel()
+    case 'motion':
+      setMotion(!motion)
+      try { localStorage.setItem(motionKey, motion ? 'on' : 'off') } catch { /* Optional setting. */ }
+      return rulesPanel()
+    case 'lesson': return runLesson()
+    case 'leave-lesson': return leaveLesson()
+    case 'previous':
+      if (selected.tile) { selected = {}; break }
+      if (practice) return runLesson(Math.max(0, practice.index - 1))
+      return
+    case 'skip-animation': return playing?.stop()
+    case 'last':
+      if (!notice) return
+      return panel('Последнее действие', `<h3>${notice.title}</h3><p>${notice.detail}</p>
+        <p>Участники · ${notice.seats.map(i => v!.players[i]!.name).join(', ')}</p>
+        ${notice.cells.flatMap(cell => {
+          const t = tileAt(v!.board, cell)
+          return t ? [tileInfo(t, v, cell)] : []
+        }).join('')}`)
     case 'about': return panel('Об адаптации', about)
     case 'close': return dialog.close()
     case 'start':
+      notice = undefined
       match = startGame(team, advanced, crypto.getRandomValues(new Uint32Array(1))[0]!)
       return sync(true)
     case 'open': hidden = false; break
@@ -149,7 +249,7 @@ function controls(ui: string) {
       try { localStorage.removeItem(key) } catch { /* Storage is optional. */ }
       team = v!.players.map(p => p.hero)
       advanced = v!.advanced
-      state = match = undefined
+      state = match = notice = undefined
       selected = {}
       window.scrollTo(0, 0)
       break
@@ -199,7 +299,8 @@ document.addEventListener('click', e => {
     return
   }
   const el = (e.target as Element).closest('button')
-  if (!el || (el.dataset.cell && dragged && e.detail)) return
+  if (!el || el.disabled || (el.dataset.cell && dragged && e.detail)) return
+  if (playing && el.dataset.ui !== 'skip-animation') return
   const { ui, hero, mode, move, tile, cell } = el.dataset
   if (ui) return controls(ui)
   if (hero) {
@@ -213,7 +314,9 @@ document.addEventListener('click', e => {
   else if (cell) chooseCell(cell)
 })
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !dialog.open && state && !hidden) controls('cancel')
+  if (e.key !== 'Escape' || dialog.open || !state || hidden) return
+  if (playing) playing.stop()
+  else controls('cancel')
 })
 function load() {
   let data

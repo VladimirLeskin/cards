@@ -13,7 +13,8 @@ type PublicPlayer = {
 type Table = Omit<MatchView, 'players'> & Pick<BoardState, 'advanced' | 'active' | 'owner' | 'phase' | 'prompt' | 'roll' |
   'initiative' | 'reaction' | 'diseases' | 'countdown' | 'effects' | 'result' | 'recycled' | 'log' | 'usePower'> & {
   board: Board; players: PublicPlayer[]; moves: Move[]; stats: ReturnType<typeof stats>
-  left: number; discarded: number; reactionsLeft: number
+  left: number; discarded: number; reactionsLeft: number; transferTo?: number; exactSteps?: number
+  trackFrom?: string; markerTo?: string; washFrom?: string
 }
 export type ParkState = MatchState<Command, {
   action: Command; event: Fact; cardData: object; seat: Seat; view: Table; mutable: 'park'
@@ -136,9 +137,15 @@ export function boardGame(advanced: boolean) {
       const { active, owner, advanced, phase, prompt, roll, initiative, reaction, diseases, countdown,
         effects, result, recycled, log, usePower, deck, discard, reactions, board } = s.park
       const acting = s.order[active] === viewerId
+      const task = s.park.queue[0]
       return {
         viewerId, turn: s.turn, outcome: s.outcome, history: [], decision: null, zones: {},
         active, owner, advanced, phase, prompt: acting ? prompt : '', roll, initiative, diseases, countdown, effects,
+        ...(acting && task?.kind === 'line' ? { trackFrom: task.cell } : {}),
+        ...(acting && task?.kind === 'marker' ? { markerTo: task.cell } : {}),
+        ...(acting && task?.kind === 'wash' ? { washFrom: task.cell } : {}),
+        ...(acting && task?.kind === 'pass' ? { transferTo: task.to } : {}),
+        ...(acting && task?.kind === 'sneeze' ? { exactSteps: 3 } : {}),
         reaction: acting ? reaction : null, result, recycled, log, usePower,
         board: Object.fromEntries(Object.entries(board).map(([key, p]) =>
           [key, p.hidden ? { tile: 'back', hidden: true } : p])),

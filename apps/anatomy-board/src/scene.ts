@@ -1,4 +1,3 @@
-// The same little world appears on the cover and on the sector card.
 let nextScene = 0
 const repeat = (size: number, draw: (n: number) => string) =>
   Array.from({ length: size }, (_, i) => draw(i)).join('')
@@ -178,28 +177,6 @@ function gate() {
   </g>`
 }
 
-function heart() {
-  return `<g transform="translate(504 216)">
-    <circle r="189" fill="url(#@glow)" stroke="none"/>
-    <circle r="147" fill="#192d52" stroke-width="9"/>
-    <circle r="143" fill="none" stroke="#52e6bf" stroke-width="6"/>
-    <circle r="131" fill="none" stroke="#ffda77" stroke-dasharray="2 14" stroke-width="7"/>
-    ${repeat(12, n => `<path transform="rotate(${n * 30})" d="M-12-139L-8-158H8L12-139Z" fill="#38b9bc"/>`)}
-    <path d="M-86-45Q-121-129-47-153V-188L-18-189V-146L-5-147V-179L23-180L22-145L37-138L54-172L78-158L57-115Q83-94 72-47Z" fill="url(#@gum)" stroke-width="7"/>
-    <path d="M-78-90Q-81-128-39-145L-38-174M3-164V-148M59-157L45-129" fill="none" stroke="#ffba8d" stroke-width="7"/>
-    <path d="M-45-36C-39-105 46-123 87-131L98-101Q23-89 29-20Z" fill="#35c9cf" stroke-width="7"/>
-    <path d="M-26-76Q-6-102 59-117" stroke="#afffea" stroke-width="6" fill="none"/>
-    <path d="M-71-41C-58-74-16-71-3-45C29-90 110-71 95-5Q88 46 3 107Q-126 35-71-41Z" fill="url(#@gum)" stroke-width="8"/>
-    <path d="M-60-35Q-38-64-18-43M14-41Q40-62 62-44" fill="none" stroke="#ffe0a4" stroke-width="9"/>
-    <path d="M-58 26Q-41 56 1 85Q47 52 65 23Q41 44 2 44Q-25 46-58 26" stroke="none" fill="#ba2358"/>
-    <path d="M-92 9L-43 9L-25-6L-12 25L4-30L22 30L39 0L48 7L97 7" fill="none" stroke-width="11"/>
-    <path d="M-92 9L-43 9L-25-6L-12 25L4-30L22 30L39 0L48 7L97 7" fill="none" stroke="#d7ff70" stroke-width="5"/>
-    <path d="M-140 103Q-202 14-137-33L-110-16Q-153 29-96 85L-85 109M140 103Q202 14 137-33L110-16Q153 29 96 85L85 109" fill="#23b5b4" stroke-width="8"/>
-    <path d="M-129-21Q-171 31-121 93M129-21Q171 31 121 93" fill="none" stroke="#a2ffe1" stroke-width="6"/>
-    ${star(82, -64, 22)}${star(-96, 55, 17)}
-  </g>`
-}
-
 const ground = `
   <path d="M127 324Q148 291 215 303Q263 267 368 278L688 275Q787 246 819 293Q922 287 910 349Q928 402 833 408Q788 450 673 428Q559 486 436 451Q339 465 260 423Q171 433 151 391Q65 381 127 324Z" fill="url(#@ground)" stroke-width="9"/>
   <path d="M142 342Q222 288 301 325Q328 359 400 383Q460 409 586 385Q717 352 745 302Q837 270 900 353Q826 334 768 384Q716 373 665 405Q637 437 563 432Q361 444 297 386Q260 348 142 342Z" fill="#1db2ae" stroke="none"/>
@@ -279,7 +256,7 @@ function atmosphere() {
   </g>`
 }
 
-export function scene(core = false): string {
+export function scene(): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" aria-hidden="true"
       stroke="${ink}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <defs>${gradients}</defs>
@@ -288,7 +265,7 @@ export function scene(core = false): string {
     ${wheel()}${ride()}
     ${tower(190, 229, .75)}${tower(806, 225, .69)}
     ${ground}
-    ${core ? heart() : gate()}
+    ${gate()}
     ${road()}${hills()}
     ${cell(426, 52, -24, .69)}${cell(80, 207, 32, .91)}${cell(911, 135, -24, .86)}
     ${cell(175, 415, -17, 1.2)}${cell(880, 425, 27, .73)}

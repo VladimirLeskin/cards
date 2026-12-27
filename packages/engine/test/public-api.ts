@@ -2,6 +2,7 @@
 import * as engine from '@deckforge/engine'
 import type { Action, GameConfig, Match, MatchState, MatchView } from '@deckforge/engine'
 import { durakConfig, type DurakMatchState } from './fixtures/durak.js'
+import { parkConfig, type ParkState } from './fixtures/park.js'
 
 const game = new engine.Game(durakConfig)
 const match: Match<DurakMatchState> = game.restoreMatch({} as unknown)
@@ -26,10 +27,9 @@ match.save().zones.deck!.cardIds.pop()
 // @ts-expect-error handler table cannot omit kinds
 const missing: GameConfig<DurakMatchState>['actions'] = { take: durakConfig.actions.take }
 // @ts-expect-error rules cannot replace engine fields
-const illegal: engine.Changes<DurakMatchState> = { changes: [], fields: { queue: [] } }
-declare const other: GameConfig<MatchState>
+const illegal: engine.Changes<ParkState> = { changes: [], fields: { queue: [] } }
 // @ts-expect-error state and contract are linked
-const wrong: GameConfig<DurakMatchState> = other
+const wrong: GameConfig<DurakMatchState> = parkConfig
 type Reserved = MatchState<never, { action: { kind: 'choose' }; event: never; cardData: object; view: MatchView }>
 // @ts-expect-error choose is reserved
 const clash: GameConfig<Reserved> = {} as GameConfig<MatchState>
@@ -40,7 +40,7 @@ type WithBoard<K extends string> = MatchState<{ kind: 'build' }, {
 }> & { park: BoardState; readonly season: string }
 type Park = WithBoard<'park'>
 declare const boardCheck: engine.Check<BoardState>
-declare const parkConfig: GameConfig<Park>
+declare const boardConfig: GameConfig<Park>
 declare const ctx: engine.SetupContext<Park>
 const originalSeed: number = ctx.seed
 // @ts-expect-error the starting seed is immutable
@@ -56,10 +56,10 @@ const mismatchedData: engine.Changes<Park> = { changes: [], fields: { park: { ro
 // @ts-expect-error only explicitly listed extension fields may change
 const fixed: engine.Changes<Park> = { changes: [], fields: { season: 'summer' } }
 // @ts-expect-error cannot register a base field
-const illegalBase: GameConfig<WithBoard<'park' | 'queue'>> = parkConfig
+const illegalBase: GameConfig<WithBoard<'park' | 'queue'>> = boardConfig
 // @ts-expect-error cannot register an undeclared field
-const unknownField: GameConfig<WithBoard<'unknown'>> = parkConfig
+const unknownField: GameConfig<WithBoard<'unknown'>> = boardConfig
 // @ts-expect-error registration is unavailable without mutable
 const undeclared: GameConfig<DurakMatchState> = { ...durakConfig, mutableFields: checks }
 // @ts-expect-error immutable extension data cannot be mutated through a position
-parkConfig.advance = s => { s.park.route.push(1); return null }
+boardConfig.advance = s => { s.park.route.push(1); return null }

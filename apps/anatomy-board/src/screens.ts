@@ -1,8 +1,9 @@
-import { icon, titleArt, type Icon } from '../../anatomy-park/src/graphics.js'
-import { scene } from '../../anatomy-park/src/scene.js'
+import { icon, titleArt, type Icon } from './graphics.js'
+import { scene } from './scene.js'
 import { pawn, tileArt } from './art.js'
 import { colors, heroes, kinds, plans, reactions, symbols, tiles, type Color, type Tile } from './catalog.js'
 import { markers, planPoints, tileAt } from './geometry.js'
+import { activeEffects } from './feedback.js'
 import type { View } from './game.js'
 
 export const short = (id: string) => id === 'bloom' ? 'Блум' : heroes[id]!.name
@@ -16,11 +17,11 @@ export const button = (action: string, text: string, cls = '', image?: Icon) =>
 export const tool = (action: string, title: string, image: Icon) =>
   `<button data-ui="${action}" class="tool" aria-label="${title}" title="${title}">${icon(image)}</button>`
 export const cmd = (id: string, label: string, cls = 'btn') => `<button data-move="${id}" class="${cls}">${label}</button>`
-export function topbar(playing: boolean, open: boolean) {
+export function topbar(playing: boolean, open: boolean, training = false) {
   return `<div class="brand">${icon('stack')} DECKFORGE</div><span class="edition">Настольная версия</span>
-    <nav>${playing && open ? tool('log', 'Журнал партии', 'history') + tool('hide', 'Скрыть руку', 'cards') : ''}
+    <nav>${playing && open && !training ? tool('log', 'Журнал партии', 'history') + tool('hide', 'Скрыть руку', 'cards') : ''}
       ${button('help', '<span>Правила</span>', 'help', 'book')}
-      ${playing ? tool('restart', 'Новая партия', 'restart') : ''}</nav>`
+      ${training ? button('leave-lesson', 'Выйти', 'btn leave', 'close') : playing ? tool('restart', 'Новая партия', 'restart') : ''}</nav>`
 }
 
 const statsLine = ({ move, dice, range }: { move: number; dice: number; range: number }) =>
@@ -49,19 +50,21 @@ export function lobby(ids: string[], advanced: boolean) {
       <div class="modes">${['Базовый', 'Продвинутый'].map((m, i) =>
         `<button data-mode="${i}" aria-pressed="${!!i === advanced}">${!!i === advanced ? icon('check') : ''}${m}</button>`).join('')}</div>
       <p class="mode-note">${advanced ? 'Секретные планы дают по 2 очка за каждый собранный узор.' : 'Побег из парка приносит 3 дополнительных очка.'}</p>
+      <div class="launch">
       <button class="primary start" data-ui="start" ${ids.length < 2 ? 'disabled' : ''}>${ids.length < 2 ? 'Нужно хотя бы два героя' : 'Начать партию ' + icon('arrow')}</button>
+      ${button('lesson', 'Обучение', 'learn', 'book')}</div>
       ${button('about', '✳ Авторские дополнения к правилам 1.1', 'about')}
     </div></section>`
 }
 
-export function passScreen(v: View) {
+export function passScreen(v: View, recap?: { title: string; detail: string }) {
   const who = v.players[v.active]!
   return `<section class="handoff" style="--tint:${tint(who.hero)}">
     <div class="pass"><div class="eyebrow">Ход ${v.turn.number} · Игрок ${v.active + 1}</div>
     ${avatar(who.hero)}<p>Передайте устройство игроку</p><h1>${who.name}</h1>
     ${v.turn.number === 1 && v.phase === 'move' ? `<div class="rolls">${v.players.map((p, i) =>
       `<span>${short(p.hero)} <b>${v.initiative[i]}</b></span>`).join('')}</div>` : ''}
-    ${v.turn.number > 1 ? `<div class="recap">${v.log.filter(line => !line.startsWith('Ход ') && !line.startsWith('Бросок за первый ход')).slice(-2).map(line => `<p>${line}</p>`).join('')}</div>` : ''}
+    ${recap ? `<div class="recap"><b>${recap.title}</b><p>${recap.detail}</p></div>` : v.turn.number > 1 ? `<div class="recap">${v.log.filter(line => !line.startsWith('Ход ') && !line.startsWith('Бросок за первый ход')).slice(-2).map(line => `<p>${line}</p>`).join('')}</div>` : ''}
     <p class="note">Остальным пора отвернуться.</p>
     ${button('open', 'Показать руку', 'primary', 'cards')}</div></section>`
 }
@@ -70,11 +73,13 @@ export function heroInfo(id: string, v?: View) {
   const h = heroes[id]!
   const seat = v?.players.findIndex(p => p.hero === id)
   const current = v && seat === v.active
+  const effects = v && seat !== undefined && seat >= 0 ? activeEffects(v, seat) : []
   const toggle = current && v.moves.find(m => m.kind === 'power')
   return `<div class="hero-info">${avatar(id)}<div>${statsLine(current ? v.stats : h)}
     <p>${h.text}</p>
     ${seat !== undefined && seat >= 0 && v ? `<p>Свободных маркеров контроля — ${5 - markers(v.board, seat).length} из 5.</p>` : ''}
     ${h.variant ? '<small>✳ Часть характеристик или способность заданы для этой адаптации.</small>' : ''}</div></div>
+    ${effects.map(e => `<p><b>${reactions[e.id]!.name}</b> · ${reactions[e.id]!.text}</p>`).join('')}
     ${toggle ? cmd(toggle.id, toggle.label, 'btn wide') : ''}`
 }
 
@@ -114,7 +119,7 @@ export function tileInfo(t: Tile, v?: View, cell?: string) {
 }
 export const cellTitle = (v: View, c: string) => tileAt(v.board, c)?.name ?? 'Свободная клетка'
 export const prize = (r: {points:number;draw:number}) => `${r.points} ПО${r.draw ? ' и добор ' + r.draw : ''}`
-export function finished(v: View) {
+export function finished(v: View, training?: { text: string; resume: boolean }) {
   const r = v.result!
   const reason = { tiles: 'Квадраты закончились. Рубен выжил!', escaped: 'Все герои выбрались из парка.',
     heart: 'Два последних круга закончились. Сердце Рубена остановилось.', secondHeart: 'Второй инфаркт. Сердце Рубена остановилось.' }
@@ -125,9 +130,11 @@ export function finished(v: View) {
     <tbody>${[...r.scores].sort((a,b) => b.total - a.total).map(s =>
       `<tr class="${r.winners.includes(s.seat) ? 'won' : ''}"><th>${short(v.players[s.seat]!.hero)}</th><td>${s.points}</td><td>${s.control}</td>
       <td>${v.advanced ? s.plan : s.exit}</td><td><b>${s.total}</b></td></tr>`).join('')}</tbody></table>
-    <p class="note">При равенстве очков выигрывает тот, у кого меньше маркеров на поле, затем — больше квадратов на руке.</p>
+    ${training ? `<p>${training.text}</p>` : `<p class="note">При равенстве очков выигрывает тот, у кого меньше маркеров на поле, затем — больше квадратов на руке.</p>`}
     ${r.scores.map(s => `<small>${short(v.players[s.seat]!.hero)} · на поле ${s.markers}, в руке ${s.hand}</small>`).join('')}
-    ${button('restart', 'Новая партия', 'primary', 'restart')}${button('close', 'Посмотреть парк', 'btn')}</div>`
+    ${training ? button('leave-lesson', training.resume ? 'Вернуться к партии' : 'Выбрать героев', 'primary', 'check') +
+      button('lesson', 'Пройти ещё раз', 'btn', 'restart') :
+      button('restart', 'Новая партия', 'primary', 'restart') + button('close', 'Посмотреть парк', 'btn')}</div>`
 }
 
 export const about = `<p>В основе игры — русские правила «Рик и Морти. Анатомический парк» версии 1.1. Авторы настольной игры — Мэтт Гира и Кори Джонс. Это неофициальная адаптация для Deckforge.</p>

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { heroes, plans, reactions, tiles } from '../src/catalog.js'
 import {
   adjacent, canPlace, connected, controlPoints, entrance, exactSteps, markers, neighbors, placementPoints,
-  placements, planPoints, reachable, routes, tileAt, type Board,
+  placements, planPoints, reachable, routeBetween, routes, tileAt, type Board,
 } from '../src/geometry.js'
 
 test('Состав коробки и пометки авторских карт', () => {
@@ -75,6 +75,46 @@ test('Чихание требует ровно трёх шагов без пов
   assert.deepEqual(exactSteps(b, '0,0', 3), [])
   b['0,1'] = { tile: 'station2' }
   assert.deepEqual(new Set(exactSteps(b, '0,0', 3)), new Set(['0,1', '1,0']))
+})
+
+test('Маршрут включает обе крайние клетки и не пересекает пустоты по диагонали', () => {
+  const b: Board = {
+    '-1,0': { tile: 'entrance' }, '0,0': { tile: 'pulse' }, '1,1': { tile: 'station0' },
+  }
+  assert.deepEqual(routeBetween(b, '-1,0', '0,0'), ['-1,0', '0,0'])
+  assert.deepEqual(routeBetween(b, '-1,0', '-1,0'), ['-1,0'])
+  assert.deepEqual(routeBetween(b, '0,0', '1,1', true), [])
+  assert.deepEqual(routeBetween(b, '0,0', '1,0'), [])
+  assert.deepEqual(routeBetween(b, '1,0', '0,0'), [])
+})
+
+test('Анимация выбирает самый дешёвый путь, затем самый короткий, не меняя порядок ходов', () => {
+  const b: Board = {
+    '0,0': { tile: 'entrance' }, '1,0': { tile: 'pulse' }, '2,0': { tile: 'snacks' },
+    '0,1': { tile: 'station0' }, '1,1': { tile: 'oxygen', hidden: true }, '2,1': { tile: 'station2' },
+    '3,0': { tile: 'carousel' }, '1,2': { tile: 'station3' }, '2,2': { tile: 'station4' },
+  }
+  const direct = ['0,0', '1,0', '2,0', '3,0']
+  assert.deepEqual(routeBetween(b, '0,0', '3,0'), direct)
+  assert.deepEqual(routeBetween(b, '0,0', '3,0', true), ['0,0', '0,1', '1,1', '2,1', '2,0', '3,0'])
+  assert.deepEqual(reachable(b, '0,0', 2, true), ['0,0', '1,0', '0,1', '2,0', '1,1', '2,1', '1,2', '2,2', '3,0'])
+  // Both routes now cost two movement points, even though the detour has two extra steps.
+  b['1,0'] = { tile: 'station1' }
+  assert.deepEqual(routeBetween(b, '0,0', '3,0', true), direct)
+})
+
+test('Для Чихания маршрут обходит угол вместо короткого пути и не возвращается в посещённую клетку', () => {
+  const b: Board = {
+    '0,0': { tile: 'entrance' }, '1,0': { tile: 'station0' },
+    '0,1': { tile: 'station1' }, '1,1': { tile: 'back', hidden: true },
+  }
+  assert.deepEqual(exactSteps(b, '0,0', 3), ['0,1', '1,0'])
+  assert.deepEqual(routeBetween(b, '0,0', '1,0', true, 3), ['0,0', '0,1', '1,1', '1,0'])
+  assert.deepEqual(routeBetween(b, '0,0', '0,0', false, 0), ['0,0'])
+  assert.deepEqual(routeBetween(b, '0,0', '0,0', true, 2), [])
+  assert.deepEqual(routeBetween(b, '0,0', '1,1', false, 3), [])
+  delete b['1,1']
+  assert.deepEqual(routeBetween(b, '0,0', '1,0', false, 3), [])
 })
 
 test('Сосочная карусель допускает двух разных соседей или один подходящий квадрат', () => {

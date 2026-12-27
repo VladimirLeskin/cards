@@ -25,44 +25,77 @@ export function entrance(board: Board): Cell {
 }
 
 // On the hero's own move it costs zero to enter transport and one to leave.
+const stepCost = (tile: Tile, transport: boolean) => transport && tile.kind === 'transport' ? 0 : 1
+
 // Revisit a cell if a cheaper route is found, including through a chain of free stops.
-export function reachable(board: Board, from: Cell, steps: number, transport = false): Cell[] {
-  if (!board[from] || steps < 0) return []
+function travelCosts(board: Board, from: Cell, steps: number, transport: boolean) {
   const cost = new Map([[from, 0]])
   const queue = [from]
   for (const cell of queue) {
     for (const next of neighbors(cell)) {
       const tile = tileAt(board, next)
       if (!tile) continue
-      const distance = cost.get(cell)! + (transport && tile.kind === 'transport' ? 0 : 1)
+      const distance = cost.get(cell)! + stepCost(tile, transport)
       if (distance > steps || distance >= (cost.get(next) ?? Infinity)) continue
       cost.set(next, distance)
       queue.push(next)
     }
   }
-  return [...cost.keys()]
+  return cost
+}
+
+export function reachable(board: Board, from: Cell, steps: number, transport = false): Cell[] {
+  if (!board[from] || steps < 0) return []
+  return [...travelCosts(board, from, steps, transport).keys()]
 }
 export const connected = (board: Board) => reachable(board, entrance(board), Infinity)
 
 // A shortest-path search is insufficient for prescribed moves: a longer simple
 // path around a corner may end right next to the start.
-export function exactSteps(board: Board, from: Cell, steps: number): Cell[] {
-  if (!board[from] || !Number.isSafeInteger(steps) || steps < 0 || steps >= Object.keys(board).length) return []
-  const targets = new Set<Cell>(), path = new Set([from])
-  function walk(cell: Cell, left: number) {
+function* exactPaths(board: Board, from: Cell, steps: number): Generator<Cell[]> {
+  if (!board[from] || !Number.isSafeInteger(steps) || steps < 0 || steps >= Object.keys(board).length) return
+  const path = new Set([from])
+  function* walk(cell: Cell, left: number): Generator<Cell[]> {
     if (!left) {
-      targets.add(cell)
+      yield [...path]
       return
     }
     for (const next of neighbors(cell)) {
       if (!board[next] || path.has(next)) continue
       path.add(next)
-      walk(next, left - 1)
+      yield* walk(next, left - 1)
       path.delete(next)
     }
   }
-  walk(from, steps)
+  yield* walk(from, steps)
+}
+
+export function exactSteps(board: Board, from: Cell, steps: number): Cell[] {
+  const targets = new Set<Cell>()
+  for (const path of exactPaths(board, from, steps)) targets.add(path.at(-1)!)
   return [...targets]
+}
+
+export function routeBetween(board: Board, from: Cell, to: Cell, transport = false, exact?: number): Cell[] {
+  if (!board[from] || !board[to]) return []
+  if (exact !== undefined) {
+    for (const path of exactPaths(board, from, exact)) if (path.at(-1) === to) return path
+    return []
+  }
+  const cost = travelCosts(board, from, Infinity, transport)
+  if (!cost.has(to)) return []
+  // Breadth first over minimum-cost edges breaks ties by number of actual tiles.
+  // Keep this separate from reachable(): its discovery order determines saved move IDs.
+  const paths = new Map([[from, [from]]])
+  for (const [cell, path] of paths) {
+    if (cell === to) return path
+    for (const next of neighbors(cell)) {
+      if (paths.has(next) || !cost.has(next)) continue
+      if (cost.get(next) === cost.get(cell)! + stepCost(tileAt(board, next)!, transport))
+        paths.set(next, [...path, next])
+    }
+  }
+  return []
 }
 
 function around(board: Board, cell: Cell): Tile[] {

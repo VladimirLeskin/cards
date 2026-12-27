@@ -1,10 +1,13 @@
-import { icon } from '../../anatomy-park/src/graphics.js'
+import { icon } from './graphics.js'
 import { pawn, tileArt } from './art.js'
 import { heroes, reactions, symbols, tiles } from './catalog.js'
 import { markers, neighbors, tileAt } from './geometry.js'
+import { activeEffects, type feedback } from './feedback.js'
 import type { View } from './game.js'
 import { avatar, button, cellTitle, cmd, face, picture, prize, short, tint, tool, variant } from './screens.js'
 
+export type Notice = ReturnType<typeof feedback>
+type Display = { coach?: string; notice?: Notice; bounds?: string[]; height?: number }
 export type Selection = { tile?: string; focus?: string; shifting?: boolean; from?: string }
 const sliding = (v: View, s: Selection) => s.shifting || v.moves.some(m => m.kind === 'slide')
 export function targets(v: View, s: Selection) {
@@ -14,25 +17,29 @@ export function targets(v: View, s: Selection) {
 }
 
 function players(v: View) {
-  return `<div class="players">${v.players.map((p, i) =>
-    `<button data-ui="hero/${p.hero}" class="player ${i === v.active ? 'current' : ''}" style="--tint:${tint(p.hero)}">
+  return `<div class="players">${v.players.map((p, i) => {
+    const effects = activeEffects(v, i)
+    return `<button data-seat="${i}" data-ui="hero/${p.hero}" class="player ${i === v.active ? 'current' : ''}" style="--tint:${tint(p.hero)}">
       ${avatar(p.hero)}<span><b>${short(p.hero)}</b><small>${p.pos === null ? 'Вышел' :
         icon('cards') + ' ' + p.count + ' ' + icon('token') + ' ' + (5 - markers(v.board, i).length)}</small></span>
-      <strong>${p.points}<small> ПО</small></strong></button>`
-  ).join('')}</div>`
+      ${effects.length ? `<span class="affected" title="${effects.map(e => reactions[e.id]!.name).join(', ')}">${icon('bolt')}</span>` : ''}
+      <strong data-score="${i}">${p.points}<small> ПО</small></strong></button>`
+  }).join('')}</div>`
 }
 
 const pos = (key: string) => key.split(',').map(Number) as [number, number]
-function map(v: View, s: Selection) {
+function map(v: View, s: Selection, bounds?: string[]) {
   const who = v.players[v.active]!, choices = targets(v, s)
   const src = sliding(v, s) && !s.from
   const allowed = new Set(src ? v.moves.flatMap(m => m.from ? [m.from] : []) : choices.map(m => m.cell!))
   const active = s.tile && tiles[s.tile]
-  const open = !v.result && who.pos && !s.from && !src && !allowed.size && ['action','move'].includes(v.phase)
+  const open = !bounds && !v.result && who.pos && !s.from && !src && !allowed.size && ['action','move'].includes(v.phase)
     ? neighbors(who.pos).filter(c => !v.board[c]) : []
   const cells = [...new Set([...Object.keys(v.board), ...allowed, ...open])]
-  const xs = cells.map(c => pos(c)[0]), ys = cells.map(c => pos(c)[1])
-  const w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1
+  const coords = [...cells, ...(bounds ?? [])].map(pos)
+  const xs = coords.map(([x]) => x), ys = coords.map(([,y]) => y)
+  const left = Math.min(...xs), top = Math.min(...ys), right = Math.max(...xs), bottom = Math.max(...ys)
+  const w = right - left + 1, h = bottom - top + 1
   const body = cells.map(key => {
     const [x,y] = pos(key), tile = tileAt(v.board, key), mark = v.board[key]?.owner, hot = allowed.has(key)
     const group = v.players.filter(p => p.pos === key)
@@ -43,15 +50,15 @@ function map(v: View, s: Selection) {
       ...(src && hot ? ['Выбрать для сдвига'] : choices.filter(m => m.cell === key).map(m => m.label))].join(' · ')
     const inside = tile ? `<span class="zone-art">${picture(tile)}</span>
       <span class="zone-name">${symbols[tile.color]} ${tile.name}${variant(tile.variant)}</span>
-      ${mark !== undefined ? `<span class="control" style="--tint:${tint(v.players[mark]!.hero)}">${pawn(v.players[mark]!.hero)}</span>` : ''}
+      ${mark !== undefined ? `<span class="control" data-marker="${key}" style="--tint:${tint(v.players[mark]!.hero)}">${pawn(v.players[mark]!.hero)}</span>` : ''}
       <span class="pieces">${group.map(p => `<span data-piece="${p.hero}" class="piece ${p.id === who.id ? 'mine' : ''}">${pawn(p.hero)}</span>`).join('')}
-      ${insects.map(() => `<span class="piece bug">${pawn('bug')}</span>`).join('')}</span>` :
+      ${insects.map(b => `<span data-bug="${b.id}" class="piece bug" title="${reactions[b.id]!.name}">${pawn('bug')}</span>`).join('')}</span>` :
       `${hot && active ? '<span class="preview">' + picture(active) + '</span>' : ''}${hot ? icon('plus') : '<i></i>'}`
-    const style = `--x:${x - Math.min(...xs)};--y:${y - Math.min(...ys)}`
+    const style = `--x:${x - left};--y:${y - top}`
     return tile || hot ? `<button data-cell="${key}" aria-label="${title}" title="${title}" class="${classes}" style="${style}">${inside}</button>`
       : `<span class="${classes}" style="${style}">${inside}</span>`
   }).join('')
-  return `<div class="map" data-w="${w}" data-h="${h}">
+  return `<div class="map" data-w="${w}" data-h="${h}" data-bounds="${left},${top} ${right},${bottom}">
     <div class="grid" style="--w:${w};--h:${h}">${body}</div>
     <div class="zoom"><button data-ui="minus" aria-label="Уменьшить">−</button>${tool('fit', 'Вместить парк', 'stack')}${tool('plus', 'Увеличить', 'plus')}</div>
     ${v.countdown !== null ? `<div class="warning">${icon('heart')} Ходов до конца · ${v.countdown}</div>` : ''}</div>`
@@ -82,7 +89,18 @@ function guide(v: View, s: Selection) {
 }
 
 const stepName = { start: 'Начало хода', move: 'Перемещение', action: 'Действие', discard: 'Конец хода', choice: 'Сделайте выбор', finished: 'Партия окончена' }
-function sidebar(v: View, s: Selection) {
+function piles(v: View) {
+  const stack = (id: string, label: string, n: number, image: 'stack' | 'cards' | 'heart') =>
+    `<button class="pile" data-ui="stock" data-pile="${id}" title="${label} · ${n}">
+      <span class="pile-art">${icon(image)}</span><span>${label}<b>${n}</b></span></button>`
+  return `<div class="summary">${stack('deck','Стопка',v.left,'stack')}${stack('discard','Сброс',v.discarded,'cards')}
+    ${stack('reactions','Реакции',v.reactionsLeft,'heart')}</div>`
+}
+function recap(n: Notice) {
+  return `<button class="last" data-ui="last"><span>${icon('history')} Последнее действие</span>
+    <strong>${n.title}</strong><small>${n.detail}</small></button>`
+}
+function sidebar(v: View, s: Selection, display: Display) {
   const p = v.players[v.active]!, h = heroes[p.hero]!, { move, dice, range } = v.stats
   const selected = (s.tile || s.focus) && tiles[(s.tile || s.focus)!]
   const event = v.reaction && reactions[v.reaction]
@@ -91,9 +109,8 @@ function sidebar(v: View, s: Selection) {
   const shifting = v.moves.some(m => m.kind === 'shift')
   const roll = v.roll.map(n => `<b class="dice">${'⚀⚁⚂⚃⚄⚅'[n - 1]}</b>`).join('')
   return `<aside>
-    <div class="summary"><span>${icon('stack')} ${v.left} <small>в стопке</small></span>
-      <span>${icon('heart')} ${v.reactionsLeft} <small>реакций</small></span>
-      ${tool('stock', 'Стопка, сброс и эффекты', 'info')}</div>
+    ${piles(v)}
+    ${display.coach ?? ''}
     <div class="step"><div class="eyebrow">Ход ${v.turn.number} · ${short(h.id)}</div><h2>${stepName[v.phase]}</h2>
       ${v.result ? button('result', 'Итоги партии', 'primary') :
         `<div class="stats"><span>Шаги <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>
@@ -111,15 +128,18 @@ function sidebar(v: View, s: Selection) {
           `}
         </div>`}
       </div>
+    ${display.notice ? recap(display.notice) : ''}
     <div class="extra">
       ${!v.result && !event && !selected ? `<button data-ui="hero/${h.id}" class="power" style="--tint:${tint(h.id)}">
         ${avatar(h.id)}<span><b>${short(h.id)}${variant(h.variant)} ${v.usePower ? '' : '· бонус отключён'}</b>${h.text}</span></button>` : ''}
       ${roll ? `<div class="last-roll"><small>Бросок</small>${roll}</div>` : ''}
       ${v.diseases.length + v.effects.length ? button('stock', 'Болезни и эффекты · ' + (v.diseases.length + v.effects.length), 'effects', 'bolt') : ''}
-      <button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1)}</span></button>
+      ${display.notice ? '' : `<button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1)}</span></button>`}
     </div></aside>`
 }
 
-export function table(v: View, s: Selection) {
-  return `<section class="table">${players(v)}${map(v,s)}${sidebar(v,s)}${hand(v,s)}</section>`
+export function table(v: View, s: Selection, display: Display = {}) {
+  const style = display.height ? `style="--board-height:${display.height}px"` : ''
+  return `<section class="table${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
+    ${players(v)}${map(v,s,display.bounds)}${sidebar(v,s,display)}${hand(v,s)}</section>`
 }
