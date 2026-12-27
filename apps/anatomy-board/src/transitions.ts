@@ -17,6 +17,18 @@ const cell = (pos: string): Anchor => `cell:${pos}`
 const square = (id: string): Anchor => `tile:${id}`
 const seat = (i: number): Anchor => `seat:${i}`
 
+// Computer hands have no clickable card anchors. Only building or explicitly
+// revealing a square makes its face public.
+export function spectatorFlights(plan: Flight[], actor: number): Flight[] {
+  const publicAnchor = (key: Anchor) => key.startsWith('tile:') ? seat(actor) : key
+  return plan.map(f => {
+    const from = publicAnchor(f.from), to = publicAnchor(f.to)
+    if (f.sprite === 'square' && !to.startsWith('cell:'))
+      return { ...f, from, to, sprite: 'back', id: '', reveal: false }
+    return { ...f, from, to }
+  })
+}
+
 // The two views belong to the same person even if this command ends their turn.
 // Never inspect the snapshot to learn the identity of a face-down card.
 export function flights(a: View, m: Move, b: View): Flight[] {

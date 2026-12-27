@@ -112,7 +112,7 @@ function trajectory(f: Flight, from: Point, to: Point, via: Point[]): Keyframe[]
 
 // All animations belong to one transaction. Skipping, resizing or hiding the
 // tab cancels every copy before the handoff or the next choice is rendered.
-export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], notice: Notice) {
+export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], notice: Notice, speed = 1) {
   const after = measure(app), animations: Animation[] = []
   const layer = document.createElement('div')
   layer.className = 'fx-layer'
@@ -171,6 +171,7 @@ export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], not
     animate(die, [{ transform:'scale(.25) rotate(-240deg)' }, { transform:'scale(1.25) rotate(15deg)' },
       { transform:'scale(1) rotate(0)' }], 0, 370)
   }
+  for (const animation of animations) animation.playbackRate = speed
   return {
     done: Promise.allSettled(animations.map(a => a.finished)),
     stop() {

@@ -4,10 +4,14 @@ import { heroes, reactions, symbols, tiles } from './catalog.js'
 import { markers, neighbors, tileAt } from './geometry.js'
 import { activeEffects, type feedback } from './feedback.js'
 import type { View } from './game.js'
+import { computerTurn } from './participants.js'
 import { avatar, button, cellTitle, cmd, face, picture, prize, short, tint, tool, variant } from './screens.js'
 
 export type Notice = ReturnType<typeof feedback>
-type Display = { coach?: string; notice?: Notice; bounds?: string[]; height?: number }
+type Display = {
+  coach?: string; notice?: Notice; bounds?: string[]; height?: number
+  bots?: ReadonlySet<string>; fast?: boolean; paused?: boolean
+}
 export type Selection = { tile?: string; focus?: string; shifting?: boolean; from?: string }
 const sliding = (v: View, s: Selection) => s.shifting || v.moves.some(m => m.kind === 'slide')
 export function targets(v: View, s: Selection) {
@@ -16,11 +20,13 @@ export function targets(v: View, s: Selection) {
     (m.kind === 'build' ? m.tile === s.tile && m.focus === s.focus : !s.tile && !s.focus))
 }
 
-function players(v: View) {
+function players(v: View, bots?: ReadonlySet<string>) {
   return `<div class="players">${v.players.map((p, i) => {
     const effects = activeEffects(v, i)
+    const bot = bots?.has(p.hero)
     return `<button data-seat="${i}" data-ui="hero/${p.hero}" class="player ${i === v.active ? 'current' : ''}" style="--tint:${tint(p.hero)}">
-      ${avatar(p.hero)}<span><b>${short(p.hero)}</b><small>${p.pos === null ? 'Вышел' :
+      ${bot ? `<span class="bot-avatar">${avatar(p.hero)}<span role="img" aria-label="Компьютер" title="Компьютер">${icon('robot')}</span></span>` : avatar(p.hero)}
+      <span><b>${short(p.hero)}</b><small>${p.pos === null ? 'Вышел' :
         icon('cards') + ' ' + p.count + ' ' + icon('token') + ' ' + (5 - markers(v.board, i).length)}</small></span>
       ${effects.length ? `<span class="affected" title="${effects.map(e => reactions[e.id]!.name).join(', ')}">${icon('bolt')}</span>` : ''}
       <strong data-score="${i}">${p.points}<small> ПО</small></strong></button>`
@@ -100,46 +106,63 @@ function recap(n: Notice) {
   return `<button class="last" data-ui="last"><span>${icon('history')} Последнее действие</span>
     <strong>${n.title}</strong><small>${n.detail}</small></button>`
 }
-function sidebar(v: View, s: Selection, display: Display) {
-  const p = v.players[v.active]!, h = heroes[p.hero]!, { move, dice, range } = v.stats
+function computerControls(v: View, display: Display) {
+  const label = v.phase === 'move' ? 'выбирает маршрут' : v.phase === 'action' ? 'выбирает действие' :
+    v.transferTo !== undefined ? 'выбирает квадрат для передачи' : v.reaction ? 'применяет реакцию' :
+    v.phase === 'start' || v.phase === 'discard' ? 'выбирает квадрат для сброса' : 'выбирает цель'
+  return `<div class="bot-status" role="status">${icon('robot')}<span>${display.paused ? 'Ход компьютера приостановлен' : 'Компьютер ' + label}</span></div>
+    <div class="actions bot-controls">
+      ${button('bot-pause', display.paused ? 'Продолжить' : 'Пауза', 'btn')}
+      <button class="btn" data-ui="bot-speed" aria-pressed="${!!display.fast}" title="Изменить скорость компьютера">Скорость ${display.fast ? '4' : '1'}×</button>
+    </div>`
+}
+
+function humanControls(v: View, s: Selection) {
   const selected = (s.tile || s.focus) && tiles[(s.tile || s.focus)!]
   const event = v.reaction && reactions[v.reaction]
   const actions = v.moves.filter(m => !m.cell && !m.tile && m.kind !== 'power')
   const shooting = v.moves.filter(m => m.kind === 'shoot')
   const shifting = v.moves.some(m => m.kind === 'shift')
+  return `<p class="prompt">${guide(v,s)}</p>
+    ${event && event.kind === 'disease' ? `<p class="note">Награда за попадание — ${prize(event)}.</p>` : ''}
+    ${selected ? `<div class="detail"><b>${selected.name}${variant(selected.variant)}</b>
+      <p>${selected.text}</p>${s.focus && s.tile ? '<small>Вместе с фокус-группой</small>' : ''}</div>` : ''}
+    <div class="actions">
+      ${s.tile || s.focus || s.shifting || s.from ? button('cancel', 'Отменить выбор', 'btn', 'close') : `
+        ${actions.map((m,i) => cmd(m.id, m.label, i === 0 && !shooting.length ? 'primary' : 'btn')).join('')}
+        ${shifting ? button('shift', 'Сдвинуть квадрат', 'btn', 'stack') : ''}
+        ${shooting.map(m => cmd(m.id, icon('attack') + ' Стрелять · ' + reactions[m.disease!]!.name)).join('')}
+      `}
+    </div>`
+}
+
+function sidebar(v: View, s: Selection, display: Display, computer: boolean) {
+  const p = v.players[v.active]!, h = heroes[p.hero]!, { move, dice, range } = v.stats
+  const event = v.reaction && reactions[v.reaction]
   const roll = v.roll.map(n => `<b class="dice">${'⚀⚁⚂⚃⚄⚅'[n - 1]}</b>`).join('')
   return `<aside>
     ${piles(v)}
     ${display.coach ?? ''}
-    <div class="step"><div class="eyebrow">Ход ${v.turn.number} · ${short(h.id)}</div><h2>${stepName[v.phase]}</h2>
+    <div class="step"><div class="eyebrow">Ход ${v.turn.number} · ${short(h.id)}</div><h2>${computer && v.phase === 'choice' ? 'Выбор' : stepName[v.phase]}</h2>
       ${v.result ? button('result', 'Итоги партии', 'primary') :
         `<div class="stats"><span>Шаги <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>
         ${event ? `<div class="reaction">${tileArt(event.kind === 'event' ? 'reaction' : event.kind)}
         <strong>${event.name}${variant(event.variant)}</strong></div>` : ''}
-        <p class="prompt">${guide(v,s)}</p>
-        ${event && event.kind === 'disease' ? `<p class="note">Награда за попадание — ${prize(event)}.</p>` : ''}
-        ${selected ? `<div class="detail"><b>${selected.name}${variant(selected.variant)}</b>
-          <p>${selected.text}</p>${s.focus && s.tile ? '<small>Вместе с фокус-группой</small>' : ''}</div>` : ''}
-        <div class="actions">
-          ${s.tile || s.focus || s.shifting || s.from ? button('cancel', 'Отменить выбор', 'btn', 'close') : `
-            ${actions.map((m,i) => cmd(m.id, m.label, i === 0 && !shooting.length ? 'primary' : 'btn')).join('')}
-            ${shifting ? button('shift', 'Сдвинуть квадрат', 'btn', 'stack') : ''}
-            ${shooting.map(m => cmd(m.id, icon('attack') + ' Стрелять · ' + reactions[m.disease!]!.name)).join('')}
-          `}
-        </div>`}
+        ${computer ? computerControls(v, display) : humanControls(v, s)}`}
       </div>
     ${display.notice ? recap(display.notice) : ''}
     <div class="extra">
-      ${!v.result && !event && !selected ? `<button data-ui="hero/${h.id}" class="power" style="--tint:${tint(h.id)}">
+      ${!v.result && !event && !s.tile && !s.focus ? `<button data-ui="hero/${h.id}" class="power" style="--tint:${tint(h.id)}">
         ${avatar(h.id)}<span><b>${short(h.id)}${variant(h.variant)} ${v.usePower ? '' : '· бонус отключён'}</b>${h.text}</span></button>` : ''}
       ${roll ? `<div class="last-roll"><small>Бросок</small>${roll}</div>` : ''}
       ${v.diseases.length + v.effects.length ? button('stock', 'Болезни и эффекты · ' + (v.diseases.length + v.effects.length), 'effects', 'bolt') : ''}
-      ${display.notice ? '' : `<button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1)}</span></button>`}
+      ${display.notice || computer ? '' : `<button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1)}</span></button>`}
     </div></aside>`
 }
 
 export function table(v: View, s: Selection, display: Display = {}) {
   const style = display.height ? `style="--board-height:${display.height}px"` : ''
-  return `<section class="table${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
-    ${players(v)}${map(v,s,display.bounds)}${sidebar(v,s,display)}${hand(v,s)}</section>`
+  const computer = !!display.bots && computerTurn(v, display.bots)
+  return `<section class="table${computer ? ' computer-turn' : ''}${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
+    ${players(v, display.bots)}${map(v,s,display.bounds)}${sidebar(v,s,display,computer)}${computer ? '' : hand(v,s)}</section>`
 }
