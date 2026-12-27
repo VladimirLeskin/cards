@@ -50,7 +50,7 @@ function sync(write:boolean) {
 function submit(m:Move) {
   const before=view!
   const source=capture(m)
-  const result=match!.submit(before.viewerId,{kind:'move',id:m.id})
+  const result=match!.submit(before.viewerId,m.action)
   if(!result.ok) return message('Действие уже недоступно.')
   panel.close()
   sync(true)

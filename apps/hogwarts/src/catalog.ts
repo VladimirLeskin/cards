@@ -2,9 +2,9 @@
 export type HeroId = 'harry' | 'ron' | 'hermione' | 'neville'
 type Entry = { id: string; name: string; text: string; variant: boolean }
 export type Hero = Entry & { id: HeroId; deck: string[] }
-export type Card = Entry & { kind: 'spell' | 'item' | 'ally'; cost: number; effect: string }
-export type DarkArt = Entry & { effect: string }
-export type Villain = Entry & { effect: string; health: number; reward: string }
+export type Card = Entry & { kind: 'spell' | 'item' | 'ally'; cost: number }
+export type DarkArt = Entry
+export type Villain = Entry & { health: number; reward: string }
 export type Location = Entry & { limit: number; events: number }
 
 const copies = (id: string, count: number): string[] => Array(count).fill(id)
@@ -34,7 +34,7 @@ export const heroes: Record<HeroId, Hero> = {
 }
 
 const card = (id: string, kind: Card['kind'], cost: number, name: string, text: string, variant = false): Card =>
-  ({ id, kind, cost, name, text, effect: id, variant })
+  ({ id, kind, cost, name, text, variant })
 const companion = 'На выбор +1 к атаке или +2 здоровья.'
 
 export const cards: Record<string, Card> = Object.fromEntries([
@@ -69,15 +69,15 @@ export const marketDeck = [
 
 export const darkArts: Record<string, DarkArt> = {
   name: {
-    id: 'name', effect: 'name', name: 'Тот-Кого-Нельзя-Называть', variant: false,
+    id: 'name', name: 'Тот-Кого-Нельзя-Называть', variant: false,
     text: 'Добавьте 1 жетон влияния злодеев на локацию.',
   },
   expulso: {
-    id: 'expulso', effect: 'expulso', name: 'Экспульсо!', variant: false,
+    id: 'expulso', name: 'Экспульсо!', variant: false,
     text: 'Активный волшебник теряет 2 здоровья.',
   },
   flipendo: {
-    id: 'flipendo', effect: 'flipendo', name: 'Флиппендо!', variant: false,
+    id: 'flipendo', name: 'Флиппендо!', variant: false,
     text: 'Активный волшебник теряет 1 здоровье и сбрасывает карту с руки.',
   },
 }
@@ -85,17 +85,17 @@ export const darkDeck = [...copies('name', 4), ...copies('expulso', 3), ...copie
 
 export const villains: Record<string, Villain> = {
   draco: {
-    id: 'draco', effect: 'draco', name: 'Драко Малфой', health: 6, variant: false,
+    id: 'draco', name: 'Драко Малфой', health: 6, variant: false,
     text: 'Каждый новый жетон влияния на локации отнимает у активного волшебника 2 здоровья.',
     reward: 'Уберите 1 жетон влияния с локации.',
   },
   quirrell: {
-    id: 'quirrell', effect: 'quirrell', name: 'Квиринус Квиррелл', health: 6, variant: false,
+    id: 'quirrell', name: 'Квиринус Квиррелл', health: 6, variant: false,
     text: 'Активный волшебник теряет 1 здоровье.',
     reward: 'Каждый получает 1 печать и восстанавливает 1 здоровье.',
   },
   crabbe: {
-    id: 'crabbe', effect: 'crabbe', name: 'Крэбб и Гойл', health: 5, variant: false,
+    id: 'crabbe', name: 'Крэбб и Гойл', health: 5, variant: false,
     text: 'Если событие или злодей заставляет сбросить карту, сбросивший теряет 1 здоровье.',
     reward: 'Все берут по карте.',
   },

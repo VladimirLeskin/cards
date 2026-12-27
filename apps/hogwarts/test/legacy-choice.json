@@ -1,0 +1,177 @@
+{
+  "battle": {
+    "rng": 2071081866,
+    "revision": 4,
+    "players": [
+      {
+        "hero": "harry",
+        "health": 9,
+        "attack": 0,
+        "seals": 1,
+        "deck": [
+          "alohomora",
+          "alohomora",
+          "bolt",
+          "alohomora",
+          "alohomora"
+        ],
+        "hand": [
+          "alohomora",
+          "alohomora",
+          "cloak"
+        ],
+        "discard": [],
+        "played": [
+          "alohomora",
+          "hedwig"
+        ]
+      },
+      {
+        "hero": "ron",
+        "health": 10,
+        "attack": 0,
+        "seals": 0,
+        "deck": [
+          "alohomora",
+          "alohomora",
+          "alohomora",
+          "alohomora",
+          "alohomora"
+        ],
+        "hand": [
+          "alohomora",
+          "rook",
+          "sparrow",
+          "alohomora",
+          "whistle"
+        ],
+        "discard": [],
+        "played": []
+      }
+    ],
+    "difficulty": 0,
+    "owner": 0,
+    "turn": 1,
+    "step": "action",
+    "pending": [
+      {
+        "kind": "effect",
+        "card": "hedwig"
+      }
+    ],
+    "location": 0,
+    "influence": 1,
+    "villain": "quirrell",
+    "villains": [
+      "crabbe",
+      "draco"
+    ],
+    "damage": 0,
+    "defeated": [],
+    "event": "name",
+    "events": [
+      "flipendo",
+      "flipendo",
+      "expulso",
+      "name",
+      "name",
+      "name",
+      "flipendo",
+      "expulso",
+      "expulso"
+    ],
+    "eventDiscard": [
+      "name"
+    ],
+    "market": [
+      "hagrid",
+      "reparo",
+      "dumbledore",
+      "reparo",
+      "snitch",
+      "lumos"
+    ],
+    "stock": [
+      "quidditch",
+      "quidditch",
+      "reparo",
+      "lumos",
+      "snitch",
+      "lumos",
+      "reparo",
+      "reparo",
+      "hat",
+      "quidditch",
+      "quidditch",
+      "hagrid",
+      "lumos",
+      "hagrid",
+      "quidditch",
+      "hat",
+      "snitch",
+      "dumbledore",
+      "counter",
+      "reparo",
+      "quidditch",
+      "hagrid",
+      "hat",
+      "hat"
+    ],
+    "result": null,
+    "log": [
+      "Ход 1 · Гарри Поттер",
+      "Тёмные искусства · Тот-Кого-Нельзя-Называть",
+      "Косой переулок · +1 влияние злодеев",
+      "Квиринус Квиррелл · Гарри Поттер −1 здоровья",
+      "Гарри Поттер · Алохомора!",
+      "Гарри Поттер · Букля"
+    ]
+  },
+  "players": {
+    "p1": {
+      "id": "p1",
+      "name": "Гарри Поттер",
+      "resources": {}
+    },
+    "p2": {
+      "id": "p2",
+      "name": "Рон Уизли",
+      "resources": {}
+    }
+  },
+  "order": [
+    "p1",
+    "p2"
+  ],
+  "cards": {},
+  "zones": {},
+  "turn": {
+    "number": 1,
+    "playerIds": [
+      "p1"
+    ]
+  },
+  "queue": [],
+  "nextId": 1,
+  "rng": 0,
+  "outcome": null,
+  "pending": null,
+  "history": [
+    {
+      "kind": "played",
+      "id": "m0-0"
+    },
+    {
+      "kind": "played",
+      "id": "m1-0"
+    },
+    {
+      "kind": "played",
+      "id": "m2-0"
+    },
+    {
+      "kind": "played",
+      "id": "m3-0"
+    }
+  ]
+}

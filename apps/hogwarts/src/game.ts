@@ -1,51 +1,39 @@
-import { Game, GameError, playerIdForSeat, type MatchState, type MatchView, type Outcome, type Position } from '@deckforge/engine'
+import { GameError, type Action, type Match } from '@deckforge/engine'
 import { heroes, type HeroId } from './catalog.js'
-import { available, phase, play, prepare, prompt, type Battle, type Move } from './rules.js'
+import { legacySnapshot } from './legacy.js'
+import { difficultyLevel, hero, heroOf, natural, record, text, type State } from './model.js'
+import { game } from './rules.js'
+import { screen } from './table.js'
 
-export type { HeroId, Move }
-type Command = { kind: 'move'; id: string }
-type Fact = { kind: 'played'; id: string }
-type Seat = { name: string; hero: HeroId }
-type Table = Omit<MatchView, 'players'> & Pick<Battle, 'difficulty' | 'owner' | 'location' | 'influence' |
-  'villain' | 'damage' | 'defeated' | 'event' | 'eventDiscard' | 'market' | 'log' | 'result'> & {
-  active: number; phase: ReturnType<typeof phase>; prompt: string; moves: Move[]
-  eventsLeft: number; villainsLeft: number; marketLeft: number
-  players: (Omit<Battle['players'][number], 'deck'> & { id: string; name: string; deck: number })[]
+export type { HeroId } from './catalog.js'
+export type { Move } from './model.js'
+type Entry = { playerId: string; action: Action<State> }
+
+// Record only accepted inputs. The engine's history is a stream of facts, not a replay script.
+function session(match: Match<State>, seed: number, commands: Entry[] = []) {
+  return {
+    get outcome() { return match.outcome },
+    getAvailableActions: (p: string) => match.getAvailableActions(p),
+    getView: (p: string) => screen(match, p),
+    submit(playerId: string, action: Action<State>) {
+      const result = match.submit(playerId, action)
+      if (result.ok) commands.push({ playerId, action: structuredClone(action) })
+      return result
+    },
+    save: () => ({ ...match.save(), initialSeed: seed, commands: structuredClone(commands) }),
+  }
 }
-type State = MatchState<Command, {
-  action: Command; event: Fact; cardData: object; seat: Seat; view: Table; mutable: 'battle'
-}> & { battle: Battle }
-type S = Position<State>
+export type GameMatch = ReturnType<typeof session>
+export type View = ReturnType<GameMatch['getView']>
 
-function record(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
-const message = (v: unknown, kind: string) => record(v) && v.kind === kind && typeof v.id === 'string'
-  && Object.keys(v).length === 2
-const command = (v: unknown): v is Command => message(v, 'move')
-const hero = (id: unknown): id is HeroId => typeof id === 'string' && Object.hasOwn(heroes, id)
-
-function isBattle(v: unknown): v is Battle {
-  return record(v) && typeof v.difficulty === 'number' && [0, 1, 2, 3].includes(v.difficulty) &&
-    Array.isArray(v.players) && v.players.length >= 2 && v.players.length <= 4 &&
-    v.players.every(p => record(p) && hero(p.hero)) && new Set(v.players.map(p => p.hero)).size === v.players.length &&
-    typeof v.owner === 'number' && Number.isInteger(v.owner) && !!v.players[v.owner] &&
-    typeof v.turn === 'number' && Number.isSafeInteger(v.turn) && v.turn > 0
+function create(ids: readonly HeroId[], difficulty: number, seed: number) {
+  return game(difficulty).createMatch({ seed, players: ids.map(hero => ({ name: heroes[hero]?.name ?? '', hero })) })
 }
 
-function outcome(b: S['battle']): Outcome | null {
-  if (b.result === 'defeat') return { kind: 'defeat', reason: 'locations' }
-  if (b.result === 'victory') return { kind: 'victory', reason: 'villains',
-    winnerIds: [playerIdForSeat(0), ...b.players.slice(1).map((_, i) => playerIdForSeat(i + 1))] }
-  return null
+export function startGame(ids: readonly HeroId[], difficulty: number, seed: number) {
+  return session(create(ids, difficulty, seed), seed)
 }
 
-const choices = (b: S['battle']) => available(b as Battle)
-function transition(b: S['battle'], id: string) {
-  const move = choices(b).find(m => m.id === id)
-  if (!move) throw Error('Недоступная команда')
-  return play(b as Battle, move)
-}
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
@@ -53,90 +41,44 @@ function same(a: unknown, b: unknown): boolean {
     Object.hasOwn(b, k) && same(Reflect.get(a, k), Reflect.get(b, k)))
 }
 
-// Rebuild every loaded position from its setup and public commands. A live
-// match shares frozen facts between commits, so only its latest move is new.
-function validator() {
-  let previous: { fact: object; battle: Battle } | undefined
-  return (s: S) => {
-    const b = s.battle
-    if (s.pending || s.queue.length || s.history.length !== b.revision || s.nextId !== 1 ||
-      s.order.length !== b.players.length || Object.keys(s.players).length !== b.players.length ||
-      s.order.some((id, i) => id !== playerIdForSeat(i) ||
-        !same(s.players[id], { id, name: heroes[b.players[i]!.hero].name, resources: {} })) ||
-      !same(s.turn, { number: b.turn, playerIds: [playerIdForSeat(b.owner)] }) || !same(s.outcome, outcome(b)) ||
-      Object.keys(s.cards).length || Object.keys(s.zones).length || s.tokens || s.counters || s.dice) return false
-    const cached = previous && previous.fact === s.history.at(-2) ? previous.battle : undefined
-    let expected = cached ?? prepare(b.players.map(p => p.hero), b.difficulty, s.rng)
-    for (let i = expected.revision; i < s.history.length; i++) {
-      const fact = s.history[i]!
-      if (fact.kind !== 'played') return false
-      expected = transition(expected, fact.id)
+function invalid(): never { throw new GameError('invalidSnapshot') }
+
+function migrate(raw: Record<string, unknown>) {
+  const { battle, rng, history } = raw
+  if (!record(battle) || !natural(rng) || !difficultyLevel(battle.difficulty) ||
+      !Array.isArray(battle.players) || !Array.isArray(history)) return invalid()
+  const team = battle.players.map(p => record(p) && hero(p.hero) ? p.hero : invalid())
+  const match = create(team, battle.difficulty, rng), commands: Entry[] = [], ids: string[] = []
+  for (const fact of history) {
+    if (!record(fact) || !text(fact.id)) return invalid()
+    const index = Number(fact.id.split('-')[1])
+    if (!natural(index) || fact.id !== 'm' + ids.length + '-' + index) return invalid()
+    const playerId = match.save().turn.playerIds[0]!
+    const action = match.getAvailableActions(playerId)[index]
+    if (!action || !match.submit(playerId, action).ok) return invalid()
+    commands.push({ playerId, action })
+    ids.push(fact.id)
+  }
+  if (!same(raw, legacySnapshot(match, rng, ids))) return invalid()
+  return session(match, rng, commands)
+}
+
+export function restoreGame(raw: unknown) {
+  try {
+    if (!record(raw)) return invalid()
+    if ('battle' in raw) return migrate(raw)
+    const { initialSeed, commands, ...snapshot } = raw
+    if (!natural(initialSeed) || !Array.isArray(commands) || !difficultyLevel(snapshot.difficulty)) return invalid()
+    const restored = game(snapshot.difficulty).restoreMatch(snapshot)
+    const s = restored.save()
+    const replay = startGame(s.order.map(p => heroOf(s, p)), s.difficulty, initialSeed)
+    for (const entry of commands) {
+      if (!record(entry) || !text(entry.playerId) || !replay.submit(entry.playerId, entry.action as Action<State>).ok) return invalid()
     }
-    if (!same(expected, b)) return false
-    const fact = s.history.at(-1)
-    if (fact) previous = { fact, battle: expected }
-    return true
+    const verified = replay.save()
+    if (!same(raw, verified)) return invalid()
+    return session(restored, initialSeed, verified.commands)
+  } catch (cause) {
+    throw new GameError('invalidSnapshot', [], { cause })
   }
 }
-
-function game(difficulty = 0) {
-  const check = validator()
-  return new Game<State>({
-    name: 'Битва за Хогвартс', playerCount: { min: 2, max: 4 },
-    resources: {}, cards: {}, phases: {}, mutableFields: { battle: isBattle },
-    validateSeat: (v): v is Seat => record(v) && hero(v.hero) && v.name === heroes[v.hero].name &&
-      Object.keys(v).length === 2,
-    setup({ seats, seed }) {
-      const ids = seats.map(s => s.input.hero)
-      if (new Set(ids).size !== ids.length) throw new GameError('invalidOptions', ['players'])
-      return {
-        battle: prepare(ids, difficulty, seed),
-        players: Object.fromEntries(seats.map(({ id, name }) => [id, { id, name, resources: {} }])),
-        order: seats.map(s => s.id), cards: {}, zones: {}, turn: { number: 1, playerIds: [seats[0]!.id] },
-      }
-    },
-    actions: { move: {
-      validate: command,
-      candidates: (s, p) => p === s.order[s.battle.owner] ? choices(s.battle).map(m => ({ kind: 'move', id: m.id })) : [],
-      allowed: (s, p, a) => p === s.order[s.battle.owner] && choices(s.battle).some(m => m.id === a.id),
-      plan: (_, __, a) => ({ effects: [a] }),
-    } },
-    effectHandlers: { move: {
-      validate: command,
-      resolve: ({ state }, action) => ({
-        changes: [], fields: { battle: transition(state.battle, action.id) },
-        events: [{ kind: 'played', id: action.id }],
-      }),
-    } },
-    events: { played: { validate: (v): v is Fact => message(v, 'played'), view: () => null } },
-    advance(s) {
-      if (s.battle.turn === s.turn.number) return null
-      return { effects: [], turn: { number: s.battle.turn, playerIds: [playerIdForSeat(s.battle.owner)] } }
-    },
-    outcome: s => outcome(s.battle),
-    validateState: (s, issue): s is S => isBattle(s.battle) && check(s as S) || issue('battle'),
-    view(s, viewerId) {
-      const b = s.battle as Battle
-      const { difficulty, owner, location, influence, villain, damage, defeated, event,
-        eventDiscard, market, log, result } = b
-      return {
-        viewerId, turn: s.turn, outcome: s.outcome, zones: {}, history: [], decision: null,
-        difficulty, active: owner, owner, location, influence, villain, damage, defeated, event,
-        eventDiscard, market, log, result, phase: phase(b), prompt: prompt(b),
-        eventsLeft: b.events.length, marketLeft: b.stock.length, villainsLeft: b.villains.length,
-        players: b.players.map((p, i) => ({ ...p, id: s.order[i]!, name: heroes[p.hero].name, deck: p.deck.length })),
-        moves: viewerId === s.order[owner] ? choices(b) : [],
-      }
-    },
-  })
-}
-
-export function startGame(ids: readonly HeroId[], difficulty: number, seed: number) {
-  if (![0, 1, 2, 3].includes(difficulty)) throw new GameError('invalidOptions', ['difficulty'])
-  return game(difficulty).createMatch({ seed, players: ids.map(hero => ({ name: heroes[hero]?.name ?? '', hero })) })
-}
-export function restoreGame(raw: unknown) {
-  return game().restoreMatch(raw)
-}
-export type GameMatch = ReturnType<typeof startGame>
-export type View = ReturnType<GameMatch['getView']>
