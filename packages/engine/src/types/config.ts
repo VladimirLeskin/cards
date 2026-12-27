@@ -2,6 +2,7 @@ import type { PlayerId, CardId, Tagged, ReadData, Catalog, Named, Turn, Outcome,
 import type { Ctx, OrderAbilities, CardDefinition } from './cards.js'
 export type Plan<S extends State> = { turn?: ReadData<Turn>; effects: readonly Step<S>[] }
 export type SetupContext<S extends State> = {
+  readonly seed: number
   readonly seats: readonly { readonly id: PlayerId; readonly name: string; readonly input: ReadData<SeatInput<S>> }[]
   nextCardId(): CardId
   shuffle<T>(items: readonly T[]): T[]
@@ -19,10 +20,18 @@ export type ActionRule<S extends State, A extends Tagged> = {
 }
 export type Actions<S extends State, A extends Tagged = Api<S>['action']> =
   [A] extends [never] ? Record<string, never> : { [K in A['kind']]: ActionRule<S, At<A, K>> }
+type Declared<S extends State> = Api<S> extends { mutable: infer K extends string } ? K : never
+type Reserved = keyof State | keyof Object | '__proto__' | 'prototype'
+type Mutable<S extends State> = Extract<Declared<S>, Exclude<keyof S, Reserved>>
+type FieldRules<S extends State> =
+  [Declared<S>] extends [never] ? { mutableFields?: never }
+    : string extends Declared<S> ? never
+    : [Declared<S>] extends [Mutable<S>] ? { mutableFields: { [K in Mutable<S>]: Check<S[K]> } }
+    : never
 export type Changes<S extends State> = {
   changes: readonly BuiltinEffect[]
   events?: readonly Api<S>['event'][]
-  fields?: never
+  fields?: [Mutable<S>] extends [never] ? never : { [K in Mutable<S>]?: S[K] }
   decision?: never
 }
 export type Ask<D> = { decision: D; changes?: never; events?: never; fields?: never }
@@ -62,12 +71,14 @@ type Config<S extends State> = {
 // At the dispatch boundary the specific game is unknown. Its validated
 // discriminants select a rule before we pass it a value.
 export type Rules = Config<State> & {
+  mutableFields?: Catalog<Check<unknown>>
   validateSeat?: Check<PlayerInput>
   effectHandlers?: Handlers<State>
   events?: Events<State>
 }
 
 export type GameConfig<S extends State = MatchState> = Config<S>
+  & FieldRules<S>
   & (Api<S> extends { seat: PlayerInput } ? { validateSeat: Check<SeatInput<S>> } : { validateSeat?: never })
   & ([ExtraEffect<S>] extends [never] ? { effectHandlers?: never } : { effectHandlers: Handlers<S> })
   & ([Api<S>['event']] extends [never] ? { events?: never } : { events: Events<S> })

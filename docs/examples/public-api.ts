@@ -103,6 +103,7 @@ type Initial<S extends State> =
   Omit<S, typeof types | 'rng' | 'nextId' | 'history' | 'outcome' | 'pending' | 'queue'> &
   { queue?: readonly Step<S>[] }
 type SetupContext<S extends State> = {
+  readonly seed: number
   readonly seats: readonly { readonly id: PlayerId; readonly name: string; readonly input: ReadData<SeatInput<S>> }[]
   nextCardId(): CardId
   shuffle<T>(items: readonly T[]): T[]

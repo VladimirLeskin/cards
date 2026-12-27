@@ -1,7 +1,7 @@
 import type { Path, Rules } from '../types/config.js'
 import type { Decision, Outcome, ReadData, State, Tagged, Turn } from '../types/state.js'
 import { checked, copyData, freeze, has, natural, numeric, only, record, requireValid, text } from './data.js'
-import { validateFact, validateStep } from './input.js'
+import { validateFact, validateField, validateStep } from './input.js'
 
 function references(s: State, ids: readonly string[], path: Path) {
   requireValid(Array.isArray(ids), path)
@@ -154,6 +154,13 @@ function validateBoard(rules: Rules, s: State) {
 // During play each newly appended fact has already passed validateFact.
 export function validateState(rules: Rules, s: State, mode: 'setup' | 'commit' | 'restore') {
   requireValid(record(s))
+  // During a transaction only apply() may replace a field, after checking the new value.
+  if (mode !== 'commit' && rules.mutableFields) {
+    for (const key of Object.keys(rules.mutableFields)) {
+      requireValid(Object.hasOwn(s, key), [key])
+      validateField(rules, key, s[key], [key])
+    }
+  }
   requireValid(natural(s.rng) && s.rng <= 0xffffffff, ['rng'])
   requireValid(natural(s.nextId, 1), ['nextId'])
   validateBoard(rules, s)
