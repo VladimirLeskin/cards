@@ -1,0 +1,211 @@
+{
+  "park": {
+    "rng": 2169742549,
+    "owner": 0,
+    "active": 1,
+    "advanced": true,
+    "turn": 1,
+    "revision": 4,
+    "players": [
+      {
+        "hero": "rick",
+        "pos": "0,0",
+        "hand": [
+          "dam"
+        ],
+        "points": 2,
+        "plan": "brown-red"
+      },
+      {
+        "hero": "morty",
+        "pos": "0,0",
+        "hand": [
+          "exit4",
+          "exit2",
+          "carousel"
+        ],
+        "points": 0,
+        "plan": "red-blue"
+      }
+    ],
+    "initiative": [
+      6,
+      4
+    ],
+    "board": {
+      "0,0": {
+        "tile": "entrance"
+      },
+      "-1,0": {
+        "tile": "clot"
+      }
+    },
+    "deck": [
+      "stomach",
+      "focus-blue-ride",
+      "bile",
+      "oxygen",
+      "exit1",
+      "exit5",
+      "bubble",
+      "station1",
+      "digest",
+      "spleen",
+      "capillary",
+      "station0",
+      "berry",
+      "focus-red-attraction",
+      "breeze",
+      "soda",
+      "loop",
+      "grotto",
+      "pulse",
+      "forest",
+      "station5",
+      "rectodrome",
+      "waffles",
+      "exit0",
+      "focus-red-ride",
+      "krill",
+      "pirates",
+      "focus-blue-attraction",
+      "station3",
+      "fiesta",
+      "exit3",
+      "station2",
+      "focus-red-cafe",
+      "station4",
+      "valve",
+      "focus-blue-cafe",
+      "focus-brown-ride",
+      "lock",
+      "diving",
+      "echo",
+      "rapids",
+      "bobsled",
+      "snacks",
+      "grill",
+      "bend",
+      "focus-brown-cafe",
+      "spiral",
+      "focus-brown-attraction"
+    ],
+    "discard": [],
+    "washed": [],
+    "reactions": [
+      "migraine-2",
+      "diarrhea",
+      "ecoli",
+      "slow",
+      "sneeze-2",
+      "tuberculosis",
+      "fever",
+      "flee",
+      "migraine",
+      "heart2",
+      "cold",
+      "draw",
+      "heart1",
+      "gas-2",
+      "hepatitis",
+      "lose",
+      "luck",
+      "loose",
+      "blur",
+      "diarrhea-2",
+      "sneeze",
+      "gas",
+      "loose-2"
+    ],
+    "recycled": false,
+    "diseases": [
+      {
+        "id": "gonorrhea",
+        "pos": "0,0"
+      }
+    ],
+    "effects": [],
+    "reaction": null,
+    "roll": [],
+    "shifted": [],
+    "support": true,
+    "usePower": true,
+    "countdown": null,
+    "heartTurn": 0,
+    "finalTurns": [],
+    "extra": 0,
+    "bonusTurn": false,
+    "phase": "choice",
+    "prompt": "Передайте один квадрат игроку слева · Рик",
+    "log": [
+      "Бросок за первый ход · Рик 6, Морти 4",
+      "Ход 1 · Рик",
+      "Остаться на месте",
+      "Рик строит «Тромб-лабиринт» · +2 ПО",
+      "Болезнь на поле · Гонорея"
+    ],
+    "queue": [
+      {
+        "kind": "pass",
+        "seat": 1,
+        "to": 0
+      },
+      {
+        "kind": "deliver",
+        "to": 1,
+        "tile": "snackBar"
+      },
+      {
+        "kind": "finish"
+      }
+    ],
+    "result": null
+  },
+  "players": {
+    "p1": {
+      "id": "p1",
+      "name": "Рик",
+      "resources": {}
+    },
+    "p2": {
+      "id": "p2",
+      "name": "Морти",
+      "resources": {}
+    }
+  },
+  "order": [
+    "p1",
+    "p2"
+  ],
+  "cards": {},
+  "zones": {},
+  "turn": {
+    "playerIds": [
+      "p2"
+    ],
+    "number": 1
+  },
+  "queue": [],
+  "nextId": 1,
+  "rng": 2,
+  "outcome": null,
+  "pending": null,
+  "history": [
+    {
+      "kind": "played",
+      "id": "m0-0"
+    },
+    {
+      "kind": "played",
+      "id": "m1-9"
+    },
+    {
+      "kind": "played",
+      "id": "m2-0"
+    },
+    {
+      "kind": "played",
+      "id": "m3-0"
+    }
+  ]
+}

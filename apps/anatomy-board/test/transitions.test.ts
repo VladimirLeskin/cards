@@ -10,10 +10,10 @@ const route = ({ sprite, from, to }: Flight) => [sprite, from, to]
 test('Учебная партия показывает стройку, реакцию, попадание, награду и разные места сброса', () => {
   const game = startLesson()
   const steps = lesson.map((_, i) => {
-    const viewer = game.save().turn.playerIds[0]!
+    const viewer = game.actorId
     const before = game.getView(viewer)
     const move = lessonMove(before, i)
-    assert.ok(game.submit(viewer, { kind: 'move', id: move.id }).ok)
+    assert.ok(game.submit(viewer, move.action).ok)
     return flights(before, move, game.getView(viewer))
   })
   const find = (i: number, sprite: Flight['sprite']) => {
@@ -42,9 +42,13 @@ function hand(...ids: string[]): View {
   return { ...view, players: [{ ...view.players[0]!, hand: ids, count: ids.length }, view.players[1]!] }
 }
 
+function history(...facts: View['history']) { return [...view.history, ...facts] }
+const draw = (tile: string) => ({ kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'p1:hand', tile } as const)
+
 test('Последний квадрат покидает стопку до перемешивания, а следующая карта приходит после него', () => {
   const before = { ...hand(), left: 1, discarded: 2 }
-  const after = { ...hand('diving', 'oxygen'), left: 1, discarded: 0, recycled: true }
+  const after = { ...hand('diving', 'oxygen'), left: 1, discarded: 0, recycled: true,
+    history: history(draw('diving'), { kind: 'deckRecycled' }, draw('oxygen')) }
   const plan = flights(before, move('draw'), after).sort((a, b) => a.at - b.at)
   assert.deepEqual(plan.map(route), [
     ['square', 'deck', 'tile:diving'], ['back', 'discard', 'deck'], ['square', 'deck', 'tile:oxygen'],
@@ -56,7 +60,10 @@ test('Сброшенная фокус-группа может тут же вер
   const focus = 'focus-red-ride'
   const board = { ...view.board, '1,1': { tile: 'spleen' } }
   const before = { ...hand('pulse', focus), board, left: 1, discarded: 0 }
-  const after = { ...hand('oxygen', focus), board: { ...board, '1,0': { tile: 'pulse' } }, left: 0, recycled: true }
+  const after = { ...hand('oxygen', focus), board: { ...board, '1,0': { tile: 'pulse' } }, left: 0, recycled: true,
+    history: history({ kind: 'tileBuilt', tile: 'pulse', cell: '1,0' },
+      { kind: 'cardMoved', fromZoneId: 'p1:hand', toZoneId: 'discard', tile: focus },
+      draw('oxygen'), { kind: 'deckRecycled' }, draw(focus)) }
   const plan = flights(before, { ...move('build'), tile: 'pulse', focus, cell: '1,0' }, after)
   assert.deepEqual(plan.filter(f => f.id === focus || f.from === 'discard').map(route), [
     ['square', 'tile:' + focus, 'discard'], ['back', 'discard', 'deck'], ['square', 'deck', 'tile:' + focus],
@@ -66,9 +73,12 @@ test('Сброшенная фокус-группа может тут же вер
 test('Закрытый путь и обмен по кругу не показывают лиц карт и не имитируют добор', () => {
   const back = { tile: 'back', hidden: true }
   const board = { ...view.board, '1,0': back, '2,0': back }
-  const line = flights(view, { ...move('direction'), cell: '1,0' }, { ...view, board })
+  const line = flights(view, { ...move('direction'), cell: '1,0' }, { ...view, board, history: history(
+    { kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'board', cell: '1,0' },
+    { kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'board', cell: '2,0' }) })
   assert.deepEqual(line.map(route), [['station', 'deck', 'cell:1,0'], ['station', 'deck', 'cell:2,0']])
-  const pass = flights({ ...hand('oxygen'), transferTo: 1 }, { ...move('passTile'), tile: 'oxygen' }, hand('diving'))
+  const pass = flights({ ...hand('oxygen'), transferTo: 1 }, { ...move('passTile'), tile: 'oxygen' },
+    { ...hand('diving'), history: history({ kind: 'cardMoved', fromZoneId: 'p2:hand', toZoneId: 'p1:hand' }) })
   assert.deepEqual(pass.map(route), [['back', 'tile:oxygen', 'seat:1']])
   for (const f of [...line, ...pass]) assert.equal(f.id, '')
 })
@@ -85,4 +95,11 @@ test('Реакции различают всех оставшихся герое
   assert.deepEqual(affectedSeats(table, 'tuberculosis'), [0, 1])
   assert.deepEqual(activeEffects(table, 0).map(e => e.id), ['cold'])
   assert.deepEqual(activeEffects(table, 2), [])
+})
+
+test('Анимации воспроизводят только новые факты зрителя и пропускают чужой добор', () => {
+  const before = { ...hand('oxygen'), history: history(draw('oxygen')) }
+  const after = { ...hand('oxygen', 'diving'), history: [...before.history,
+    { kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'p2:hand' } as const, draw('diving')] }
+  assert.deepEqual(flights(before, move('draw'), after).map(route), [['square', 'deck', 'tile:diving']])
 })

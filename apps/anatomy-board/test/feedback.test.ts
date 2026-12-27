@@ -8,11 +8,11 @@ import { startGame, type View } from '../src/game.js'
 function play(seed: number) {
   const game = startGame(['rick', 'morty'], true, seed)
   return (kind: string, tile?: string) => {
-    const viewer = game.save().turn.playerIds[0]!
+    const viewer = game.actorId
     const before = game.getView(viewer)
     const move = before.moves.find(m => m.kind === kind && (!tile || tile === m.tile))
     assert.ok(move, kind)
-    assert.deepEqual(game.submit(viewer, { kind: 'move', id: move.id }), { ok: true })
+    assert.deepEqual(game.submit(viewer, move.action), { ok: true })
     const after = game.getView(viewer)
     const notice = feedback(before, move, after)
     assert.ok(notice.title.length > 0)
@@ -78,11 +78,17 @@ const hidden = 'Не показывать'
 const command = (kind: string, fields: Partial<View['moves'][number]> = {}) => ({ kind, label: hidden, id: 'm', ...fields })
 const [rick, morty] = [view.players[0]!, view.players[1]!]
 
+function history(...facts: View['history']) { return [...view.history, ...facts] }
+const points = (playerId: string, before: number, after: number) =>
+  ({ kind: 'resourceChanged', playerId, resourceId: 'points', before, after } as const)
+
 test('Результат выстрела учитывает фактическую награду, а устранение по реакции игнорирует прошлые кубики', () => {
   const before = { ...view, players: [{ ...rick, hero: 'poncho', name: 'Пончо' }, morty],
     diseases: [{ id: 'cold', pos: '1,0' }], log: [hidden], prompt: hidden }
   const after = { ...before, active: 1, players: [{ ...before.players[0]!, points: 2, count: rick.count + 2 }, morty],
-    diseases: [], roll: [2, 6, 1] }
+    diseases: [], roll: [2, 6, 1], history: history(points('p1', 0, 2),
+      { kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'p1:hand', tile: 'diving' },
+      { kind: 'cardDrawn', fromZoneId: 'deck', toZoneId: 'p1:hand', tile: 'oxygen' }) }
   const target = { cell: '1,0', disease: 'cold' }
   const hit = feedback(before, command('shoot', target), after)
   assert.match(hit.title, /Попадание.*Насморк/)
@@ -109,14 +115,14 @@ test('Фокус-группа, перенос маркера и штраф вл�
   const cell = '1,0'
   const build = feedback(view, command('build', { tile: 'spleen', cell, focus: 'focus-red-cafe' }),
     { ...view, board: { ...view.board, [cell]: { tile: 'spleen', owner: 0 } },
-      players: [{ ...rick, points: 3, count: 1 }, morty] })
+      players: [{ ...rick, points: 3, count: 1 }, morty], history: history(points('p1', 0, 3)) })
   assert.match(build.detail, /\+3 ПО.*Фокус-группа \+2.*Маркер/)
   assert.doesNotMatch(build.detail, /квадрат/)
   const board = { ...view.board, [cell]: { tile: 'spleen' }, '2,0': { tile: 'pirates', owner: 1 } }
   const marker = feedback({ ...view, board, markerTo: cell }, command('marker', { cell: '2,0' }), view)
   assert.deepEqual(marker.cells, ['2,0', cell])
   const shift = feedback({ ...view, board, players: [rick, { ...morty, points: 2 }] },
-    command('shift', { from: '2,0', cell: '3,0' }), { ...view, players: [rick, { ...morty, points: 1 }] })
+    command('shift', { from: '2,0', cell: '3,0' }), { ...view, players: [rick, { ...morty, points: 1 }], history: history(points('p2', 2, 1)) })
   assert.match(shift.detail, /Морти −1 ПО/)
   assert.deepEqual(shift.seats, [0, 1])
 })

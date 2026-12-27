@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { boardGame, startGame, type BoardMatch, type View } from '../src/game.js'
@@ -6,14 +7,14 @@ import { passScreen, topbar } from '../src/screens.js'
 import { table } from '../src/table.js'
 
 const two = ['rick', 'morty']
-const actor = (m: BoardMatch) => m.save().turn.playerIds[0]!
+const actor = (m: BoardMatch) => m.actorId
 const view = (m: BoardMatch) => m.getView(actor(m))
-const resume = (m: BoardMatch) => boardGame(m.save().park.advanced).restoreMatch(JSON.parse(JSON.stringify(m.save())))
+const resume = (m: BoardMatch) => boardGame(m.save().advanced).restoreMatch(JSON.parse(JSON.stringify(m.save())))
 function apply(match: BoardMatch, kind: string, tile?: string) {
   const v = view(match)
   const move = v.moves.find(m => m.kind === kind && (tile === undefined || tile === m.tile))
   assert.ok(move, kind)
-  assert.deepEqual(match.submit(v.viewerId, { kind: 'move', id: move.id }), { ok: true })
+  assert.deepEqual(match.submit(v.viewerId, move.action), { ok: true })
 }
 
 test('Варианты ходов, планы и руки закрыты от соперника. Передача устройства убирает приватную разметку', () => {
@@ -47,13 +48,14 @@ test('Закрытые станции остаются анонимными дл
   apply(m, 'direction')
   apply(copy, 'direction')
   assert.deepEqual(m.save(), copy.save())
-  const hidden = Object.entries(m.save().park.board).filter(([, p]) => p.hidden)
+  const hidden = Object.entries(m.save().placements).filter(([, p]) => p.hidden)
   assert.equal(hidden.length, 3)
   for (const p of ['p1', 'p2']) {
     const v = copy.getView(p)
     for (const [pos, raw] of hidden) {
       assert.deepEqual(v.board[pos], { tile: 'back', hidden: true })
-      assert.notEqual(raw.tile, v.board[pos]!.tile)
+      assert.notEqual(m.save().cards[raw.cardId]!.definitionId, v.board[pos]!.tile)
+      assert.ok(!JSON.stringify(v.history).includes('"cardId"'))
     }
   }
 })
@@ -63,14 +65,18 @@ test('Нельзя изменить результаты, броски, закр
   apply(m, 'stay')
   apply(m, 'build', 'valve')
   const snapshot = m.save()
-  const { park } = snapshot
-  assert.ok(park.reaction)
+  assert.ok(snapshot.zones.reaction!.cardIds.length)
   assert.equal(m.getView('p2').reaction, null)
+  assert.equal(m.getView('p2').decision?.status, 'waiting')
+  assert.ok(!('park' in snapshot))
+  const copyZones = structuredClone(snapshot.zones)
   for (const patch of [
-    { rng: park.rng + 1 }, { reaction: 'heart1' }, { queue: [] }, { players: [...park.players].reverse() },
-    { deck: [...park.deck].reverse() }, { log: ['Чужая запись'] }, { active: 1 }, { advanced: false },
-  ]) assert.throws(() => boardGame(true).restoreMatch({ ...snapshot, park: { ...park, ...patch } }), { code: 'invalidSnapshot' })
-  assert.throws(() => boardGame(true).restoreMatch({ ...snapshot, history: [] }), { code: 'invalidSnapshot' })
+    { rng: snapshot.rng + 1 }, { pending: null }, { order: [...snapshot.order].reverse() },
+    { zones: { ...copyZones, deck: { ...copyZones.deck, cardIds: [...copyZones.deck!.cardIds].reverse() } } },
+    { history: [] }, { initialSeed: snapshot.initialSeed + 1 }, { commands: snapshot.commands.slice(1) },
+    { positions: ['0,1', '0,0'] }, { placements: {} }, { advanced: false },
+    { dice: { ...snapshot.dice, 'first:p1': { ...snapshot.dice!['first:p1'], faceIndex: 6 } } },
+  ]) assert.throws(() => boardGame(true).restoreMatch({ ...snapshot, ...patch }), { code: 'invalidSnapshot' })
   assert.throws(() => boardGame(false).restoreMatch(snapshot), { code: 'invalidSnapshot' })
   assert.throws(() => startGame(['rick', 'rick'], true, 12), { code: 'invalidOptions' })
   const copy = resume(m)
@@ -96,11 +102,11 @@ for (const advanced of [false, true]) {
       assert.ok(++steps < 400)
       const v = view(m), list = m.getAvailableActions(v.viewerId)
       assert.ok(list.length)
-      assert.deepEqual(list.map(a => a.kind === 'move' && a.id), v.moves.map(a => a.id))
+      assert.deepEqual(list, v.moves.map(m => m.action))
       const move = [...v.moves].sort((a,b) => priority(v,b) - priority(v,a))[0]!
       const html = table(v, {})
       assert.doesNotMatch(html, /undefined|NaN/)
-      const request = { kind: 'move' as const, id: move.id }
+      const request = move.action
       const copy = steps % 13 === 1 ? resume(m) : undefined
       assert.deepEqual(m.submit(v.viewerId, request), { ok: true })
       if (copy) {
@@ -108,9 +114,12 @@ for (const advanced of [false, true]) {
         assert.deepEqual(copy.save(), m.save())
         m = copy
       }
-      const s = m.save().park
-      const pool = [...s.deck, ...s.discard, ...s.washed, ...s.players.flatMap(p => p.hand),
-        ...Object.values(s.board).map(p => p.tile), ...s.queue.flatMap(task => task.kind === 'deliver' ? [task.tile] : [])]
+      const s = m.save()
+      const instances = Object.values(s.zones).flatMap(z => z.cardIds)
+      assert.deepEqual(instances.sort(), Object.keys(s.cards).sort())
+      const pool = instances.map(id => s.cards[id]!.definitionId).filter(id => Object.hasOwn(tiles, id))
+      const boardIds = Object.values(s.placements).map(p => p.cardId)
+      assert.deepEqual(boardIds.sort(), [...s.zones.board!.cardIds].sort())
       assert.deepEqual(pool.sort(), Object.keys(tiles).sort())
     }
     const final = resume(m)
@@ -120,3 +129,31 @@ for (const advanced of [false, true]) {
     assert.deepEqual(final.getAvailableActions('p1'), [])
   })
 }
+
+test('Старое сохранение посреди закрытого обмена восстанавливает адресата и не раскрывает чужой ответ', () => {
+  // Captured at 67f360d, after Rick selected a tile, before Morty answered.
+  const legacy = JSON.parse(readFileSync(new URL('./legacy-exchange.json', import.meta.url), 'utf8'))
+  const m = boardGame(true).restoreMatch(legacy)
+  const s = m.save()
+  assert.equal(s.pending?.kind, 'joint')
+  assert.deepEqual(s.turn.playerIds, ['p1'])
+  assert.equal(m.actorId, 'p2')
+  assert.equal(m.getView('p1').decision?.status, 'waiting')
+  assert.deepEqual(m.getAvailableActions('p1'), [])
+  const v = view(m)
+  assert.equal(v.decision?.status, 'choose')
+  assert.ok(v.moves.every(a => a.action.kind === 'choose'))
+  assert.ok(!JSON.stringify(v).includes('answerId'))
+  assert.deepEqual(v.players[0]!.hand, [])
+  const first = s.pending?.kind === 'joint' && s.pending.requests[0]!.answerId
+  assert.ok(first)
+  const copy = resume(m)
+  apply(m, 'passTile')
+  apply(copy, 'passTile')
+  assert.deepEqual(m.save(), copy.save())
+  assert.ok(m.save().zones['p2:hand']!.cardIds.includes(first))
+  assert.equal(m.save().cards[first]!.ownerId, 'p2')
+  assert.equal(m.save().commands.at(-1)!.action.kind, 'choose')
+  legacy.park.queue.find((q: { kind: string }) => q.kind === 'deliver').tile = 'valve'
+  assert.throws(() => boardGame(true).restoreMatch(legacy), { code: 'invalidSnapshot' })
+})

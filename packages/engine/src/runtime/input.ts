@@ -46,6 +46,7 @@ export function configure<S extends State>(config: GameConfig<S>): Rules {
   requireValid(text(rules.name), ['name'])
   const count = rules.playerCount
   requireValid(record(count) && natural(count.min, 1) && natural(count.max, count.min), ['playerCount'])
+  requireValid(rules.shuffleMode === undefined || rules.shuffleMode === 'scaled' || rules.shuffleMode === 'uniform', ['shuffleMode'])
   requireValid(rules.maxAutoSteps === undefined || natural(rules.maxAutoSteps, 1), ['maxAutoSteps'])
   for (const key of ['setup', 'advance', 'outcome', 'view', 'validateState'] as const) {
     requireValid(typeof rules[key] === 'function', [key])

@@ -1,9 +1,9 @@
 import { routeBetween } from './geometry.js'
 import { reactions } from './catalog.js'
-import { affectedSeats } from './feedback.js'
+import { affectedSeats, visibleChanges } from './feedback.js'
 import type { View } from './game.js'
 
-type Move = View['moves'][number]
+type Move = Omit<View['moves'][number], 'action'>
 export type Anchor = 'deck' | 'discard' | 'reactions' | 'reaction' | 'map' | 'cards' | 'warning'
   | `${'cell' | 'bug' | 'marker' | 'tile' | 'piece'}:${string}` | `${'seat' | 'score'}:${number}`
 type Sprite = 'square' | 'back' | 'station' | 'shift' | 'wash' | 'hero' | 'bug' | 'hit' | 'marker'
@@ -21,6 +21,7 @@ const seat = (i: number): Anchor => `seat:${i}`
 // Never inspect the snapshot to learn the identity of a face-down card.
 export function flights(a: View, m: Move, b: View): Flight[] {
   const out: Flight[] = []
+  const changes = visibleChanges(a, b)
   const actor = a.active, player = a.players[actor]!, hero = player.hero
   const here: Anchor = player.pos ? cell(player.pos) : seat(actor)
   let origin = m.cell ? cell(m.cell) : here
@@ -32,12 +33,14 @@ export function flights(a: View, m: Move, b: View): Flight[] {
   function path(from: string, to: string, transport = false, exact?: number) {
     return routeBetween(a.board, from, to, transport, exact).slice(1, -1).map(cell)
   }
-  if (m.kind === 'build') {
-    fly('square', m.tile!, square(m.tile!), origin, 0, 480, true)
-    if (m.focus) fly('square', m.focus, square(m.focus), 'discard', 170, 470)
+  if (changes.built) {
+    origin = cell(changes.built.cell)
+    fly('square', changes.built.tile, square(changes.built.tile), origin, 0, 480, true)
+    if (m.focus && changes.destination === 'discard') fly('square', m.focus, square(m.focus), 'discard', 170, 470)
     impact = 410
   } else if (m.kind === 'discard' || m.kind === 'return') {
-    fly('square', m.tile!, square(m.tile!), m.kind === 'return' ? 'deck' : 'discard', 0, 510)
+    const to = changes.destination
+    if (to === 'deck' || to === 'discard') fly('square', m.tile!, square(m.tile!), to, 0, 510)
   } else if (m.kind === 'passTile' && a.transferTo !== undefined) {
     fly('back', '', square(m.tile!), seat(a.transferTo), 0, 520)
   } else if (m.kind === 'reveal') {
@@ -80,7 +83,7 @@ export function flights(a: View, m: Move, b: View): Flight[] {
           Math.min(800, 370 + via.length * 100), !!p.pos, via)
       }
     }
-    const change = p.points - old.points
+    const change = changes.points.get(p.id) ?? 0
     if (change) fly('points', (change > 0 ? '+' : '') + change, origin, `score:${i}`, impact, 520)
   }
   for (const d of b.diseases) {
@@ -103,21 +106,19 @@ export function flights(a: View, m: Move, b: View): Flight[] {
 
   // Draws and face-down track segments share one stack. If it runs out,
   // finish drawing its last tile before moving the discard pile across.
-  const tracks = m.kind === 'direction' ? Object.keys(b.board).filter(key => b.board[key]!.hidden && !a.board[key]) : []
-  const received = m.kind === 'passTile' ? [] :
-    b.players[actor]!.hand.filter(id => !player.hand.includes(id) || id === m.focus)
   let at = impact
-  for (const [i, id] of [...tracks, ...received].entries()) {
-    if (i < tracks.length) fly('station', '', 'deck', cell(id), at, 400, true)
-    else fly('square', id, 'deck', square(id), at, 440, true)
-    at += 100
-    if (i + 1 === a.left && !a.recycled && b.recycled && (a.discarded || m.focus)) {
+  for (const step of changes.stack) {
+    if (step.kind === 'recycle') {
       at = Math.max(at + 340, m.focus ? 640 : 0)
       fly('back', '', 'discard', 'deck', at, 320)
       at += 320
+      continue
     }
+    if (step.kind === 'track') fly('station', '', 'deck', cell(step.cell), at, 400, true)
+    else fly('square', step.tile, 'deck', square(step.tile), at, 440, true)
+    at += 100
   }
-  if (b.reaction && b.reaction !== a.reaction)
+  if (changes.reaction && b.reaction)
     fly('reaction', b.reaction, 'reactions', 'reaction', at, 460, true)
   return out
 }

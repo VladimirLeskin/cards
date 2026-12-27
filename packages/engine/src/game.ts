@@ -43,7 +43,7 @@ export class Game<S extends State = MatchState> {
           },
           shuffle(items) {
             requireValid(preparing)
-            return shuffle(random, items)
+            return shuffle(random, items, rules.shuffleMode)
           },
         })
       } catch (error) {

@@ -20,13 +20,44 @@ test('the public package has exactly four runtime exports and Game can be subcla
 
 test('invalid catalogs, reserved names, broken abilities and invalid limits fail at construction', () => {
   for (const patch of [
-    { name: '' }, { maxAutoSteps: 0 }, { playerCount: { min: 2, max: 1 } },
+    { name: '' }, { maxAutoSteps: 0 }, { shuffleMode: 'biased' }, { playerCount: { min: 2, max: 1 } },
     { actions: { choose: durakConfig.actions.take } },
     { effectHandlers: { draw: {} } }, { events: { cardMoved: {} } },
     { phases: { key: { id: 'mismatch', name: 'bad' } } },
     { cards: { bad: { id: 'bad', name: 'bad', tags: [], data: {}, text: '',
       abilities: [{ id: 't', kind: 'triggered', on: 'resourceChanged', scope: 'eventCard', effects: [] }] } } },
   ]) assert.throws(() => new Game({ ...durakConfig, ...patch } as GameConfig<DurakMatchState>), code('invalidConfig'))
+})
+
+test('setup and queued shuffles use the same mode and keep the original sequence by default', () => {
+  function run(atSetup: boolean, shuffleMode?: GameConfig['shuffleMode']) {
+    const game = new Game<MatchState>({
+      name: 'Shuffle', playerCount: { min: 1, max: 1 }, phases: {}, resources: {}, actions: {},
+      cards: { tile: { id: 'tile', name: 'Tile', tags: [], data: {}, text: '', abilities: [] } },
+      ...(shuffleMode ? { shuffleMode } : {}),
+      setup(ctx) {
+        const ids = Array.from({ length: 54 }, () => ctx.nextCardId())
+        const cards = Object.fromEntries(ids.map(id => [id, { id, definitionId: 'tile', counters: {} }]))
+        return {
+          players: { p1: { id: 'p1', name: 'A', resources: {} } }, order: ['p1'], cards,
+          zones: { deck: { id: 'deck', kind: 'deck', cardIds: atSetup ? ctx.shuffle(ids) : ids } },
+          turn: { number: 1, playerIds: ['p1'] }, queue: atSetup ? [] : [{ kind: 'shuffle', zoneId: 'deck' }],
+        }
+      },
+      view: (s, viewerId) => ({ viewerId, turn: s.turn, outcome: null, decision: null, zones: {}, players: [], history: [] }),
+      outcome: () => null, advance: () => null, validateState: (s): s is Position<MatchState> => !!s,
+    })
+    const s = game.createMatch({ seed: 209858, players: [{ name: 'A' }] }).save()
+    return { rng: s.rng, order: s.zones.deck!.cardIds }
+  }
+  const scaled = run(true), uniform = run(true, 'uniform')
+  assert.deepEqual(run(false), scaled)
+  assert.deepEqual(run(false, 'scaled'), scaled)
+  assert.deepEqual(run(false, 'uniform'), uniform)
+  assert.equal(scaled.rng, 127993133)
+  assert.equal(uniform.rng, 127993133)
+  assert.equal(scaled.order[7], 'c50')
+  assert.equal(uniform.order[7], 'c33')
 })
 
 test('static ability effects are checked before their first activation', () => {

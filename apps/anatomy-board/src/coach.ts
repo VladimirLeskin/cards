@@ -6,9 +6,9 @@ import type { Selection } from './table.js'
 export function lessonAt(index: number) {
   const match = startLesson()
   for (let i = 0; i < index; i++) {
-    const id = match.save().turn.playerIds[0]!
+    const id = match.actorId
     const move = lessonMove(match.getView(id), i)
-    if (!match.submit(id, { kind: 'move', id: move.id }).ok) throw Error('Ошибка учебного хода')
+    if (!match.submit(id, move.action).ok) throw Error('Ошибка учебного хода')
   }
   return match
 }

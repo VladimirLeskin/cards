@@ -59,7 +59,7 @@ export function execute(rules: Rules, s: State, command?: { playerId: string; ac
     const facts: Fact<State>[] = []
     for (const effect of result.changes) {
       spend()
-      const fact = applyBuiltin(s, effect, rules.resources)
+      const fact = applyBuiltin(s, effect, rules.resources, rules.shuffleMode)
       if (fact) facts.push(fact)
     }
     if ('fields' in result) {
@@ -83,7 +83,7 @@ export function execute(rules: Rules, s: State, command?: { playerId: string; ac
 
   function resolve(effect: Tagged) {
     if (builtinKinds.has(effect.kind)) {
-      const fact = applyBuiltin(s, effect, rules.resources)
+      const fact = applyBuiltin(s, effect, rules.resources, rules.shuffleMode)
       if (fact) publish([fact])
       return
     }

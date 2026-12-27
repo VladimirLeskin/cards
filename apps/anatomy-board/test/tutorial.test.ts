@@ -1,17 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { lessonAt } from '../src/coach.js'
 import { boardGame, type BoardMatch } from '../src/game.js'
 import { lesson, lessonMove, startLesson } from '../src/tutorial.js'
 
-const view = (m: BoardMatch) => m.getView(m.save().turn.playerIds[0]!)
+const view = (m: BoardMatch) => m.getView(m.actorId)
 
 function step(m: BoardMatch, index: number) {
   const v = view(m)
   const move = lessonMove(v, index)
   assert.equal(lessonMove({ ...v, moves: [...v.moves].reverse() }, index), move)
-  const action = { kind: 'move' as const, id: move.id }
-  assert.ok(m.getAvailableActions(v.viewerId).some(a => a.kind === 'move' && a.id === move.id))
-  assert.deepEqual(m.submit(v.viewerId, action), { ok: true }, lesson[index]!.title)
+  assert.deepEqual(m.getAvailableActions(v.viewerId), v.moves.map(m => m.action))
+  assert.deepEqual(m.submit(v.viewerId, move.action), { ok: true }, lesson[index]!.title)
   return view(m)
 }
 
@@ -21,6 +21,11 @@ test('Обучение идёт обычными ходами до победы 
   for (let i = 0; i < lesson.length; i++) {
     assert.equal(m.outcome, null)
     m = boardGame(false).restoreMatch(JSON.parse(JSON.stringify(m.save())))
+    if (i === 3 || i === 8) {
+      // The Back button rebuilds the exact pause, including the pending decision.
+      assert.deepEqual(lessonAt(i).save(), m.save())
+      assert.ok(m.getAvailableActions(m.actorId).every(a => a.kind === 'choose'))
+    }
     const v = step(m, i)
     if (i === 1) {
       assert.equal(v.board['1,0']!.tile, 'diving')

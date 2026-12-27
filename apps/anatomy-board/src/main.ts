@@ -90,7 +90,8 @@ function draw(resolution?: View) {
   const previous = resolution && app.querySelector<HTMLElement>('.map')
   const display = { ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
     ...(previous ? { bounds: previous.dataset.bounds!.split(' '), height: previous.offsetHeight } : {}) }
-  app.innerHTML = v ? (hidden ? passScreen(v, notice) : table(v, selected, display)) : lobby(team, advanced)
+  // On reload there is no public notice. Never use private log entries as a handoff recap.
+  app.innerHTML = v ? (hidden ? passScreen({ ...v, log: [] }, notice) : table(v, selected, display)) : lobby(team, advanced)
   const box = app.querySelector('.map')
   if (box) { observer.observe(box); fit() }
   const hand = app.querySelector('.cards')
@@ -99,12 +100,12 @@ function draw(resolution?: View) {
 }
 
 function save() {
-  const data = match!.save()
   if (!practice) {
-    try { localStorage.setItem(key, JSON.stringify(data)) }
+    try { localStorage.setItem(key, JSON.stringify(match!.save())) }
     catch { say('Хранилище недоступно. Игра продолжится без автосохранения.') }
   }
-  return data.turn.playerIds[0]!
+  // A reaction may ask a player other than the turn owner to answer.
+  return match!.actorId
 }
 function sync(cover: boolean, viewer = save()) {
   state = match!.getView(viewer)
@@ -130,7 +131,7 @@ function leaveLesson() {
   practice = state = notice = undefined
   selected = {}
   window.scrollTo(0,0)
-  if (match) sync(true, match.save().turn.playerIds[0]!)
+  if (match) sync(true, match.actorId)
   else draw()
 }
 
@@ -140,7 +141,7 @@ async function submit(id: string) {
   const move = before.moves.find(m => m.id === id)
   if (!move || (practice && lessonMove(before, practice.index).id !== id)) return
   const frames = motion && typeof Element.prototype.animate === 'function' ? measure(app) : undefined
-  const result = match.submit(who, { kind: 'move', id })
+  const result = match.submit(who, move.action)
   if (!result.ok) return say('Ход недоступен. Выберите другой вариант.')
   dialog.close()
   // Persist the committed position before the first frame. Motion never submits commands.
@@ -324,8 +325,8 @@ function load() {
   if (data) {
     try {
       const snapshot = JSON.parse(data)
-      match = boardGame(snapshot.park.advanced).restoreMatch(snapshot)
-      return sync(true)
+      match = boardGame(snapshot.advanced ?? snapshot.park?.advanced).restoreMatch(snapshot)
+      return sync(true, match.actorId)
     } catch { say('Сохранение не удалось прочитать. Можно начать новую партию.') }
   }
   draw()
