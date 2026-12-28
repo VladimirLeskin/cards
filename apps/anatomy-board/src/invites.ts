@@ -3,6 +3,7 @@ import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { heroes, plans, reactions, tiles } from './catalog.js'
 import { cell, natural, record, text } from './model.js'
 import type { RoomFrame } from './room.js'
+import { validPlayerCount } from './rules.js'
 
 // Each room creates fresh, unrelated identities, never a user's account.
 // The static site and the relays never receive the guest's secret.
@@ -35,7 +36,7 @@ function plain(value: unknown, depth = 0): boolean {
 export function isFrame(value: unknown): value is RoomFrame {
   if (!record(value) || !record(value.status) || !natural(value.revision) || !plain(value)) return false
   const { team, me, bots, host, present, started, advanced } = value.status
-  if (!Array.isArray(team) || team.length < 2 || team.length > 4 || new Set(team).size !== team.length ||
+  if (!Array.isArray(team) || !validPlayerCount(team.length) || new Set(team).size !== team.length ||
     !team.every(h => typeof h === 'string' && Object.hasOwn(heroes, h)) ||
     !team.includes(me) || !team.includes(host) || me === host || typeof advanced !== 'boolean' ||
     !Array.isArray(bots) || !Array.isArray(present) || !present.includes(host) || !present.includes(me) ||

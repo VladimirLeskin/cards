@@ -5,10 +5,12 @@ import type { RoomStatus } from './room.js'
 const mode = (advanced: boolean) => advanced ? 'Продвинутый режим' : 'Базовый режим'
 
 export function roomSetup(team: string[], bots: ReadonlySet<string>, advanced: boolean) {
+  const humans = team.filter(hero => !bots.has(hero))
   return `<div class="room-setup">
     <p class="eyebrow">${mode(advanced)}</p>
-    <p>Выберите своего героя, чтобы создать комнату. Для каждого друга появится личная ссылка.</p>
-    <div class="room-picks">${team.filter(hero => !bots.has(hero)).map(hero =>
+    <p>Всего мест — ${team.length}, для гостей — ${humans.length - 1}.</p>
+    <p>Выберите своего героя, чтобы создать комнату. Затем отправьте каждому гостю его ссылку.</p>
+    <div class="room-picks">${humans.map(hero =>
       `<button data-ui="host/${hero}" class="pick" style="--tint:${tint(hero)}">
         ${avatar(hero)}<b>${short(hero)}</b>${icon('arrow')}</button>`).join('')}</div>
     <p>Не закрывайте вкладку ведущего во время игры. В ней хранится вся партия, включая закрытые карты.</p>

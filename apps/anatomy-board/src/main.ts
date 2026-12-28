@@ -1,5 +1,6 @@
 import { heroes, reactions, tiles } from './catalog.js'
 import { startGame, type BoardMatch, type View } from './game.js'
+import { playerCount, validPlayerCount } from './rules.js'
 import { chooseBotMove } from './bot.js'
 import { computerTurn, handoff, loadParty, saveParty, spectator } from './participants.js'
 import { tileAt } from './geometry.js'
@@ -399,6 +400,7 @@ function controls(ui: string) {
   if (ui.startsWith('copy/') && online) return copyLink(ui.slice(5))
   switch (ui) {
     case 'online':
+      if (!validPlayerCount(team.length)) return say(`Выберите от ${playerCount.min} до ${playerCount.max} героев.`)
       if (team.length - bots.size < 2) return say('Выберите хотя бы двух героев под управлением людей.')
       if (location.protocol === 'file:' || !window.isSecureContext)
         return panel('Игра по сети', '<p>Для приглашения по ссылке откройте онлайн-версию игры по HTTPS.</p>')
@@ -446,7 +448,7 @@ function controls(ui: string) {
     case 'about': return panel('Об адаптации', about)
     case 'close': return dialog.close()
     case 'start':
-      if (team.length < 2 || team.every(id => bots.has(id))) return
+      if (!validPlayerCount(team.length) || team.every(id => bots.has(id))) return
       paused = false
       notice = undefined
       match = startGame(team, advanced, crypto.getRandomValues(new Uint32Array(1))[0]!)
@@ -531,8 +533,8 @@ document.addEventListener('click', e => {
     if (team.includes(hero)) {
       team = team.filter(id => id !== hero)
       bots.delete(hero)
-    } else if (team.length < 4) team.push(hero)
-    else return say('Максимум четыре игрока. Сначала снимите выбор с одного героя.')
+    } else if (team.length < playerCount.max) team.push(hero)
+    else return say(`В партии до ${playerCount.max} игроков. Чтобы заменить героя, снимите выбор с другого.`)
     draw()
   } else if (mode) { advanced = mode === '1'; draw() }
   else if (move) submit(move)

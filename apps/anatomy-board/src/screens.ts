@@ -4,6 +4,7 @@ import { pawn, tileArt } from './art.js'
 import { colors, heroes, kinds, plans, reactions, symbols, tiles, type Color, type Tile } from './catalog.js'
 import { markers, planPoints, tileAt } from './geometry.js'
 import { activeEffects } from './feedback.js'
+import { playerCount, validPlayerCount } from './rules.js'
 import type { View } from './game.js'
 
 export const short = (id: string) => id === 'bloom' ? 'Блум' : heroes[id]!.name
@@ -31,17 +32,18 @@ const statsLine = ({ move, dice, range }: { move: number; dice: number; range: n
   `<div class="statline"><span>Движение <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>`
 
 export function lobby(ids: string[], advanced: boolean, bots: ReadonlySet<string> = new Set()) {
-  const blocked = ids.length < 2 ? 'Нужно хотя бы два героя' :
+  const { min, max } = playerCount
+  const blocked = !validPlayerCount(ids.length) ? `Выберите от ${min} до ${max} героев` :
     ids.every(id => bots.has(id)) ? 'Нужен хотя бы один человек' : ''
   return `<section class="lobby">
     <div class="cover">
       <div class="illustration">${scene()}</div>
       <h1>${titleArt}</h1>
       <div class="tagline"><p>Стройте аттракционы, боритесь с болезнями и успейте выбраться из Рубена.</p>
-      <div class="facts"><span>${icon('users')} 2–4 героя</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
+      <div class="facts"><span>${icon('users')} от ${min} до ${max} героев</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
     </div>
     <div class="setup">
-      <div class="setup-heading"><h2>Выберите героев</h2><b>${ids.length} / 4</b></div>
+      <div class="setup-heading"><h2>Выберите героев</h2><b>${ids.length} / ${max}</b></div>
       <p class="note">Выберите, кто играет за каждого героя.</p>
       <div class="roster">${Object.values(heroes).map(h => {
         const seat = ids.indexOf(h.id), chosen = seat !== -1, bot = bots.has(h.id)

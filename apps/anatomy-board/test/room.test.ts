@@ -1,14 +1,52 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chooseBotMove } from '../src/bot.js'
+import { heroes } from '../src/catalog.js'
+import { game } from '../src/engine.js'
 import { inviteUrl, isFrame, newInvite, newKey, readInvite } from '../src/invites.js'
+import { createHost } from '../src/online.js'
 import { Room } from '../src/room.js'
+import { roomSetup } from '../src/room-ui.js'
+import { lobby } from '../src/screens.js'
 
 function received(room: Room, hero: string) {
   const data: unknown = JSON.parse(JSON.stringify(room.frame(hero, true)))
   assert.ok(isFrame(data), 'Неверный кадр для ' + hero)
   return data
 }
+
+test('Выбор героев, комната и проверка у гостя следуют лимиту партии в обоих режимах', () => {
+  const roster = Object.keys(heroes)
+  for (const advanced of [false, true]) {
+    const { min, max } = game(advanced).playerCount
+    for (let size = min; size <= max; size++) {
+      const team = roster.slice(0, size)
+      const room = new Room(team, new Set(), advanced, team[0]!, 2)
+      assert.ok(lobby(team, advanced).includes(`${size} / ${max}`))
+      assert.equal(createHost(room).seats.length, size - 1)
+      for (const guest of room.guests) room.setPresent(guest, true)
+      const frame = received(room, team[1]!)
+      if (size === max && roster.length > max) {
+        const extra = [...team, roster[max]!]
+        assert.ok(!isFrame({ ...frame, status: { ...frame.status, team: extra } }))
+        assert.throws(() => new Room(extra, new Set(), advanced, team[0]!, 2), { code: 'invalidOptions' })
+      }
+      assert.ok(room.start())
+      for (const guest of room.guests) assert.equal(received(room, guest).view!.players.length, size)
+    }
+  }
+})
+
+test('Ведущий и боты занимают места, а приглашения получают только гости', () => {
+  const team = Object.keys(heroes).slice(0, game(true).playerCount.max)
+  const bots = new Set(team.slice(2))
+  const room = new Room(team, bots, true, team[0]!, 2)
+  assert.deepEqual(createHost(room).seats.map(s => s.hero), [team[1]])
+  assert.match(roomSetup(team, bots, true), /для гостей — 1\./)
+  room.setPresent(team[1]!, true)
+  assert.ok(room.start())
+  assert.equal(received(room, team[1]!).view!.players.length, team.length)
+})
 
 test('Личная ссылка хранит приглашение только во фрагменте и требует точного формата', () => {
   const hostKey = newKey(), token = newInvite(hostKey)
