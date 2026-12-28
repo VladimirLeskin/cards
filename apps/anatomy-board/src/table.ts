@@ -145,12 +145,15 @@ function humanControls(v: View, s: Selection) {
 
 function waitingFor(v: View, online: OnlineDisplay, computer: boolean) {
   const name = short(v.players[v.active]!.hero)
-  const status = !online.connected ? 'Связь прервана. Ждём подключения.' :
+  const retry = !online.connected && online.sending
+  const status = retry ? 'Ведущий ещё не подтвердил ход. Повторяем отправку…' :
+    !online.connected ? 'Связь прервана. Ждём подключения.' :
     online.sending ? 'Отправляем ваш ход…' :
     computer ? 'Играет компьютер · ' + name :
     (v.phase === 'choice' ? 'Сейчас отвечает ' : 'Сейчас ходит ') + name
   return `<p class="prompt waiting" role="status">${status}</p>
-    ${online.connected ? '' : button('room', 'Комната', 'btn')}`
+    ${retry ? button('room-retry', 'Восстановить связь', 'btn') :
+      online.connected ? '' : button('room', 'Комната', 'btn')}`
 }
 
 function sidebar(v: View, s: Selection, display: Display, computer: boolean, waiting?: OnlineDisplay) {

@@ -45,6 +45,10 @@ test('Потеря связи и отправка хода блокируют д
     assert.match(html, state.connected ? /Отправляем ваш ход/ : /Связь прервана/)
     assert.equal(html.includes('data-ui="room"'), !state.connected)
   }
+  const delayed = table(v, selected, { online: { host: false, connected: false, sending: true } })
+  assert.match(delayed, /Ведущий ещё не подтвердил ход/)
+  assert.match(delayed, /data-ui="room-retry"/)
+  assert.doesNotMatch(delayed, /data-move=/)
 })
 
 test('Во время обмена отвечает следующий участник, даже если ход всё ещё принадлежит ведущему', () => {

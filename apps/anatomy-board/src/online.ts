@@ -1,11 +1,13 @@
-import { inviteUrl, isFrame, newInvite, newKey, readInvite } from './invites.js'
-import { natural, text } from './model.js'
+import { guestAddress, inviteUrl, isFrame, newInvite, newKey, readInvite } from './invites.js'
+import { natural, record, text } from './model.js'
 import { Relay } from './relay.js'
 import { Room, type RoomFrame } from './room.js'
 
 const hostKey = 'deckforge.park.host.1'
-const offline = 'Нет связи с сетью. Проверьте подключение и откройте комнату снова.'
+const offline = 'Нет связи с сетью. Восстанавливаем подключение…'
 const waiting = 'Нет связи с ведущим. Проверьте, открыта ли комната. Повторяем подключение…'
+const confirming = 'Ждём подтверждения от ведущего. Повторяем отправку хода…'
+type Pending = { id: string; revision: number }
 type Invitation = { hero: string; token: string }
 type Host = { room: Room; key: string; seats: Invitation[] }
 type Message = Record<string, unknown>
@@ -42,7 +44,6 @@ function tabId() {
 // The host runs the sole Match. Every guest has a separate channel and
 // receives a complete personal view, so a missed update needs no replay.
 export class Online {
-  private relay = new Relay()
   private links = new Map<string, Link>()
   private tab = tabId()
   private botTimer = 0
@@ -50,7 +51,10 @@ export class Online {
   private saved = true
   private readonly host: Host | undefined
   private readonly seats: Invitation[]
-  private pending: { id: string; revision: number } | undefined
+  private readonly outbox?: string
+  private pending: Pending | undefined
+  private pendingSince = 0
+  private lastReconnect = 0
   private version = 0
   private stamp = 0
   readonly invites: Record<string, string> = {}
@@ -65,10 +69,19 @@ export class Online {
   }
 
   constructor(source: Host | string, private readonly refresh: (frame?: RoomFrame) => void,
-    private readonly warn: (text: string) => void) {
+    private readonly warn: (text: string) => void,
+    private readonly relay: Pick<Relay, 'connect' | 'connected' | 'reconnect' | 'close'> = new Relay()) {
     if (typeof source === 'string') {
       this.seats = [{ hero: '', token: source }]
       this.info = 'Подключаемся к ведущему…'
+      this.outbox = 'deckforge.park.move.' + guestAddress(source)
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(this.outbox) ?? 'null')
+        if (record(saved) && text(saved.id) && natural(saved.revision)) {
+          this.pending = { id: saved.id, revision: saved.revision }
+          this.pendingSince = Date.now()
+        }
+      } catch { /* The in-memory queue works without storage. */ }
     } else {
       this.host = source
       this.seats = source.seats
@@ -76,6 +89,16 @@ export class Online {
       for (const { hero, token } of this.seats) this.invites[hero] = inviteUrl(location.href, token)
       this.save()
     }
+  }
+
+  private queue(move?: Pending) {
+    this.pending = move
+    this.pendingSince = Date.now()
+    if (!this.outbox) return
+    try {
+      if (move) sessionStorage.setItem(this.outbox, JSON.stringify(move))
+      else sessionStorage.removeItem(this.outbox)
+    } catch { /* Storage is optional. */ }
   }
 
   connect() {
@@ -90,8 +113,24 @@ export class Online {
     }
     if (!this.host) this.request()
     this.timer = window.setInterval(() => this.tick(), 3000)
-    window.addEventListener('online', this.tick)
-    document.addEventListener('visibilitychange', this.tick)
+    window.addEventListener('online', this.resume)
+    document.addEventListener('visibilitychange', this.resume)
+  }
+
+  // A socket can still look open after Android suspended the tab or
+  // switched networks. Recreate its subscriptions, preserving the move.
+  retry() {
+    if (this.closed) return
+    this.lastReconnect = Date.now()
+    this.relay.reconnect()
+    if (!this.host) this.request()
+  }
+
+  private resume = (event: Event) => {
+    if (document.hidden || this.closed) return
+    const stale = [...this.links.values()].some(link => Date.now() - link.seen > 10000)
+    if (event.type === 'online' || stale || !this.relay.connected) this.retry()
+    else if (!this.host) this.request()
   }
 
   // Clients retry a missing reply with the same move revision. Reordered or
@@ -107,11 +146,15 @@ export class Online {
     const now = Date.now()
     if (!this.host) {
       const idle = now - this.links.get('')!.seen
-      if (idle > 24000 && this.info !== waiting) {
-        this.info = waiting
+      const late = this.pending && now - this.pendingSince >= 6000
+      const message = late ? confirming : idle > 24000 ? waiting : ''
+      if (message && message !== this.info) {
+        this.info = message
         this.refresh()
       }
-      if (!this.frame || this.pending || idle > 8000) this.request()
+      if ((late || idle >= 15000) && now - this.lastReconnect >= 15000) return this.retry()
+      // Receiving another player's moves must not suppress our own heartbeat.
+      if (!this.frame || this.pending || now - this.stamp >= 8000) this.request()
       return
     }
     const status = this.relay.connected ? '' : offline
@@ -119,6 +162,8 @@ export class Online {
       this.info = status
       this.refresh()
     }
+    if (now - this.lastReconnect >= 15000 &&
+      [...this.links.values()].some(l => l.tab && now - l.seen >= 18000)) this.retry()
     for (const [hero, link] of this.links) {
       if (link.tab && now - link.seen > 30000) this.disconnect(hero, link)
     }
@@ -145,15 +190,21 @@ export class Online {
       if (link.tab) this.disconnect(hero, link)
       return
     }
-    if (!link.tab) {
+    const rejoined = !link.tab
+    if (rejoined) {
       link.tab = tab
       room.setPresent(hero, true)
-      return this.broadcast()
     }
-    if (text(data.id) && natural(data.revision) && room.play(hero, data.revision, data.id))
-      return this.broadcast(true)
+    // The first packet after a timeout may itself carry a move.
+    const move = text(data.id) && natural(data.revision) ? { id: data.id, revision: data.revision } : undefined
+    if (move && room.play(hero, move.revision, move.id)) return this.broadcast(true)
+    if (rejoined) {
+      this.broadcast()
+      if (!move) return
+    }
     void link.send({ tab, version: this.version,
-      ...(data.id || data.version !== this.version ? { frame: room.frame(hero) } : {}) })
+      ...(move && room.ready ? { rejected: move } : {}),
+      ...(move || data.version !== this.version ? { frame: room.frame(hero) } : {}) })
   }
 
   private receiveHost(link: Link, data: Message) {
@@ -165,22 +216,37 @@ export class Online {
     }
     if (data.closed) {
       this.closed = true
+      this.queue()
       this.info = 'Ведущий закрыл комнату.'
       this.dispose()
       this.refresh()
       return
     }
     if (!natural(data.version) || data.version < this.version) return
-    if (!data.frame && data.version === this.version && !this.info) return
+    if (!data.frame) {
+      if (!this.pending && this.info && this.frame && data.version === this.version) {
+        this.info = ''
+        this.refresh()
+      }
+      return
+    }
     if (!isFrame(data.frame)) {
-      if (data.frame) this.info = 'Не удалось прочитать данные партии. Проверьте версию игры.'
-      else this.info = ''
+      this.info = 'Не удалось прочитать данные партии. Проверьте версию игры.'
       this.refresh()
       return
     }
+    // A presence update or a delayed duplicate of the previous view is
+    // not a receipt. Keep retrying until the game advances or explicitly
+    // refuses this exact move at the current revision.
+    const move = this.pending
+    const advanced = move && data.frame.revision > move.revision
+    const rejected = move && record(data.rejected) && data.rejected.id === move.id &&
+      data.rejected.revision === move.revision && !advanced
+    if (data.version === this.version && !rejected && (!this.info || move)) return
+    if (advanced || rejected) this.queue()
+    if (rejected) this.warn('Ведущий отклонил ход. Выберите доступное действие.')
     this.version = data.version
-    this.pending = undefined
-    this.info = ''
+    this.info = this.pending && this.info === confirming ? confirming : ''
     this.frame = data.frame
     this.refresh(this.frame)
   }
@@ -223,7 +289,7 @@ export class Online {
     if (this.host) {
       if (this.host.room.play(this.host.room.host, revision, id)) this.broadcast(true)
     } else {
-      this.pending = { revision, id }
+      this.queue({ revision, id })
       this.request()
       this.refresh()
     }
@@ -231,6 +297,7 @@ export class Online {
 
   async leave() {
     this.closed = true
+    this.queue()
     window.clearTimeout(this.botTimer)
     if (this.host) {
       try { sessionStorage.removeItem(hostKey) } catch { /* Storage is optional. */ }
@@ -245,8 +312,8 @@ export class Online {
   dispose() {
     window.clearTimeout(this.timer)
     window.clearTimeout(this.botTimer)
-    window.removeEventListener('online', this.tick)
-    document.removeEventListener('visibilitychange', this.tick)
+    window.removeEventListener('online', this.resume)
+    document.removeEventListener('visibilitychange', this.resume)
     void this.relay.close()
   }
 }

@@ -7,6 +7,7 @@ import type { RoomFrame } from './room.js'
 // Each room creates fresh, unrelated identities, never a user's account.
 // The static site and the relays never receive the guest's secret.
 export const newKey = () => bytesToHex(generateSecretKey())
+export const guestAddress = (token: string) => getPublicKey(hexToBytes(token.slice(65)))
 export function newInvite(hostKey: string) {
   return getPublicKey(hexToBytes(hostKey)) + '.' + newKey()
 }

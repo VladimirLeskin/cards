@@ -172,6 +172,7 @@ function refreshRoom(frame?: RoomFrame) {
   const effect = playing = animateMove(app, before, frame.flights, notice, 1)
   void effect.done.then(() => {
     if (playing !== effect) return
+    effect.stop()
     playing = undefined
     finish()
   })
@@ -359,7 +360,10 @@ function controls(ui: string) {
       return panel('Кем будете играть?', roomSetup(team, bots, advanced))
     case 'room': return panel('Сетевая комната', roomContent())
     case 'room-start': return online?.start()
-    case 'room-retry': return location.reload()
+    case 'room-retry':
+      online?.retry()
+      if (state) dialog.close()
+      return say('Восстанавливаем связь…')
     case 'room-leave':
       if (online?.hosting && !state?.result) return panel('Закрыть комнату?',
         '<p>Партия завершится для всех, а ссылки перестанут действовать.</p>' +
