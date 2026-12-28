@@ -62,8 +62,8 @@
       <aside>
         <strong>Как проверить игру</strong>
         <p>Эмулятор работает без аккаунта Яндекса. Комната и обмен ходами настоящие.</p>
-        <p>Нажмите «По сети», выберите своё место и нажмите «Скопировать приглашение». Отправьте каждому гостю его приглашение лично. Оставьте вкладку ведущего открытой.</p>
-        <p>В приглашении есть адрес игры и отдельный личный код. Перейдите по адресу и вставьте в поле кода всё сообщение или только код.</p>
+        <p>Нажмите «По сети», выберите своего волшебника и отправьте всем гостям одну ссылку на комнату. Оставьте вкладку ведущего открытой.</p>
+        <p>Откройте ссылку на другом устройстве и выберите свободного волшебника. До начала партии выбор можно изменить.</p>
         <p>Нажмите «Пауза», чтобы проверить возврат в игру без перезагрузки.</p>
       </aside>
     </details>
@@ -103,7 +103,8 @@
         toggle.disabled = true
         render()
         const environment = { app: { id: '0' }, i18n: { lang: 'ru' } }
-        if (new URL(location.href).searchParams.get('payload') === 'join') environment.payload = 'join'
+        const payload = new URL(location.href).searchParams.get('payload')
+        if (payload) environment.payload = payload
         return {
           environment,
           features: {
@@ -145,7 +146,6 @@
     })
 
     const app = new URL('../hogwarts/?deckforge_preview=yandex', location.href)
-    if (new URL(location.href).searchParams.get('payload') === 'join') app.searchParams.set('payload', 'join')
     if (location.hash === '#host') app.hash = '#host'
     game.src = app.href
   </script>
