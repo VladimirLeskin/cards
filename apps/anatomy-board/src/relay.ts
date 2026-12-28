@@ -99,6 +99,9 @@ export class Relay {
     const subscribe = (client: Client) => {
       client.subscribe([{ kinds: [kind], authors: [peer.to], '#p': [peer.from] }], {
         onclose: () => client.onclose?.(),
+        // Skip copies from slower relays before parsing and verifying them.
+        // Only a previously verified and decrypted event goes into seen.
+        alreadyHaveEvent: id => this.seen.has(id),
         onevent: event => {
           if (!client.connected || this.seen.has(event.id)) return
           const msg = peer.open(event)
@@ -117,7 +120,7 @@ export class Relay {
       const event = peer.seal(data)
       const sent = this.routes.map(async route => {
         const { current } = route
-        await current?.ready
+        if (!current?.subscribed) await current?.ready
         if (route.current !== current || !current?.client.connected) throw Error('Нет соединения')
         return current.client.publish(event)
       })

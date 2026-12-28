@@ -42,7 +42,7 @@ function tabId() {
 }
 
 // The host runs the sole Match. Every guest has a separate channel and
-// receives a complete personal view, so a missed update needs no replay.
+// can recover a complete personal view without replaying missed updates.
 export class Online {
   private links = new Map<string, Link>()
   private tab = tabId()
@@ -54,6 +54,7 @@ export class Online {
   private readonly outbox?: string
   private pending: Pending | undefined
   private pendingSince = 0
+  private resendTimer = 0
   private lastReconnect = 0
   private version = 0
   private stamp = 0
@@ -92,6 +93,7 @@ export class Online {
   }
 
   private queue(move?: Pending) {
+    window.clearTimeout(this.resendTimer)
     this.pending = move
     this.pendingSince = Date.now()
     if (!this.outbox) return
@@ -137,8 +139,16 @@ export class Online {
   // duplicate deliveries cannot advance a command twice. Polls carry no hand.
   private request() {
     this.stamp = Math.max(Date.now(), this.stamp + 1)
+    if (this.pending) {
+      // Retry a lost move or reply promptly, independently of the presence
+      // poll. Back off during a long outage and keep only one timer alive.
+      window.clearTimeout(this.resendTimer)
+      const age = Date.now() - this.pendingSince
+      this.resendTimer = window.setTimeout(() => this.request(), age < 450 ? 450 : age < 1500 ? 1050 : 3000)
+    }
     void this.links.get('')!.send({ tab: this.tab, stamp: this.stamp, version: this.version,
-      ...(this.pending ?? {}) })
+      ...(this.pending ?? {}),
+      ...(this.pending && this.frame?.view ? { logSize: this.frame.view.log.length } : {}) })
   }
 
   private tick = () => {
@@ -154,7 +164,7 @@ export class Online {
       }
       if ((late || idle >= 15000) && now - this.lastReconnect >= 15000) return this.retry()
       // Receiving another player's moves must not suppress our own heartbeat.
-      if (!this.frame || this.pending || now - this.stamp >= 8000) this.request()
+      if (!this.pending && (!this.frame || now - this.stamp >= 8000)) this.request()
       return
     }
     const status = this.relay.connected ? '' : offline
@@ -197,7 +207,11 @@ export class Online {
     }
     // The first packet after a timeout may itself carry a move.
     const move = text(data.id) && natural(data.revision) ? { id: data.id, revision: data.revision } : undefined
-    if (move && room.play(hero, move.revision, move.id)) return this.broadcast(true)
+    if (move && room.play(hero, move.revision, move.id)) {
+      const previous = this.frame?.view?.log.length ?? 0
+      const known = data.version === this.version && data.logSize === previous
+      return this.broadcast(true, { hero, logSize: known ? previous : 0 })
+    }
     if (rejoined) {
       this.broadcast()
       if (!move) return
@@ -243,6 +257,13 @@ export class Online {
     const rejected = move && record(data.rejected) && data.rejected.id === move.id &&
       data.rejected.revision === move.revision && !advanced
     if (data.version === this.version && !rejected && (!this.info || move)) return
+    // Only the immediate reply to our own move can omit the known log.
+    // A retry or a fresh connection always gets the full log.
+    if (data.logFrom !== undefined) {
+      const log = this.frame?.view?.log
+      if (!log || !data.frame.view || data.logFrom !== log.length) return
+      data.frame.view.log = log.concat(data.frame.view.log)
+    }
     if (advanced || rejected) this.queue()
     if (rejected) this.warn('Ведущий отклонил ход. Выберите доступное действие.')
     this.version = data.version
@@ -261,14 +282,20 @@ export class Online {
     }
   }
 
-  private broadcast(animate = false) {
+  private broadcast(animate = false, reply?: { hero: string; logSize: number }) {
     const room = this.host!.room
     if (animate) this.save()
     this.version = Math.max(Date.now(), this.version + 1)
     window.clearTimeout(this.botTimer)
-    for (const [hero, link] of this.links) {
-      if (link.tab) void link.send({ tab: link.tab, version: this.version, frame: room.frame(hero, animate) })
+    const send = (hero: string, link: Link, logSize = 0) => {
+      if (!link.tab) return
+      const frame = room.frame(hero, animate)
+      if (logSize && frame.view) frame.view.log = frame.view.log.slice(logSize)
+      void link.send({ tab: link.tab, version: this.version, frame, ...(logSize ? { logFrom: logSize } : {}) })
     }
+    // All seats share the same sockets. Queue the actor's reply first.
+    if (reply) send(reply.hero, this.links.get(reply.hero)!, reply.logSize)
+    for (const [hero, link] of this.links) if (hero !== reply?.hero) send(hero, link)
     this.frame = room.frame(room.host, animate)
     this.refresh(this.frame)
     if (room.botTurn) this.botTimer = window.setTimeout(() => {
@@ -310,6 +337,7 @@ export class Online {
   }
 
   dispose() {
+    window.clearTimeout(this.resendTimer)
     window.clearTimeout(this.timer)
     window.clearTimeout(this.botTimer)
     window.removeEventListener('online', this.resume)

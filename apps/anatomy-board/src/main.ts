@@ -138,7 +138,11 @@ function roomContent() {
 function enterRoom(source: ReturnType<typeof createHost> | string) {
   dialog.close()
   hidden = false
-  online = new Online(source, refreshRoom, say)
+  // Let the transport flush its WebSocket sends before rebuilding the board.
+  const session: Online = new Online(source, frame => queueMicrotask(() => {
+    if (online === session) refreshRoom(frame)
+  }), say)
+  online = session
   refreshRoom(online.frame)
   online.connect()
 }
@@ -169,7 +173,8 @@ function refreshRoom(frame?: RoomFrame) {
   // animation may restore the controls, and it never submits a command.
   const before = measure(app)
   draw({ ...state, active: previous.active, moves: [], prompt: '', result: null })
-  const effect = playing = animateMove(app, before, frame.flights, notice, 1)
+  const ownMove = previous.players[previous.active]?.id === previous.viewerId
+  const effect = playing = animateMove(app, before, frame.flights, notice, ownMove ? 2 : 1)
   void effect.done.then(() => {
     if (playing !== effect) return
     effect.stop()

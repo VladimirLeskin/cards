@@ -71,6 +71,81 @@ function setup(t: TestContext) {
   } }
 }
 
+test('Пропавший ход повторяется через 450 мс, подтверждение отменяет дальнейшие повторы', t => {
+  const { host, guest, phone, server, stay } = setup(t)
+  guest.play(stay)
+  const lost = phone.sent.shift()!
+  t.mock.timers.tick(449)
+  assert.equal(phone.sent.length, 0)
+  t.mock.timers.tick(1)
+  const retry = phone.deliver(server)
+  assert.equal(retry.id, lost.id)
+  assert.equal(retry.revision, lost.revision)
+  assert.ok(Number(retry.stamp) > Number(lost.stamp))
+  server.deliver(phone)
+  server.receive(lost)
+  assert.equal(host.frame!.revision, 1)
+  assert.ok(!guest.display.sending)
+  t.mock.timers.tick(5000)
+  assert.equal(phone.sent.length, 0)
+  assert.equal(phone.resets, 0)
+})
+
+test('После потери ответа второй повтор приходит через полторы секунды и не дублирует действие', t => {
+  const { host, guest, phone, server, stay } = setup(t)
+  guest.play(stay)
+  phone.deliver(server)
+  server.sent.length = 0
+  t.mock.timers.tick(450)
+  phone.sent.length = 0
+  t.mock.timers.tick(1050)
+  phone.deliver(server)
+  server.deliver(phone)
+  assert.equal(host.frame!.revision, 1)
+  assert.equal(guest.frame!.revision, 1)
+  assert.ok(!guest.display.sending)
+  assert.equal(phone.resets, 0)
+})
+
+test('Выход во время ожидания отменяет ранние повторы', t => {
+  const { guest, phone, stay } = setup(t)
+  guest.play(stay)
+  guest.dispose()
+  phone.sent.length = 0
+  t.mock.timers.tick(10000)
+  assert.equal(phone.sent.length, 0)
+})
+
+test('Подтверждение передаёт только новые записи, журнал гостя совпадает с журналом ведущего', t => {
+  const { guest, host, phone, server, stay } = setup(t)
+  const before = guest.frame!.view!.log.slice()
+  assert.ok(before.length > 0)
+  guest.play(stay)
+  assert.equal(phone.deliver(server).logSize, before.length)
+  const reply = server.sent.shift()!
+  assert.equal(reply.logFrom, before.length)
+  const packet = JSON.stringify(reply)
+  assert.deepEqual(JSON.parse(packet).frame.view.log, host.frame!.view!.log.slice(before.length))
+  phone.receive(JSON.parse(packet))
+  phone.receive(JSON.parse(packet))
+  assert.deepEqual(guest.frame!.view!.log, host.frame!.view!.log)
+  assert.ok(!guest.display.sending)
+})
+
+test('Если журнал не совпал, повтор восстанавливает полный стол без повторного хода', t => {
+  const { guest, host, phone, server, stay } = setup(t)
+  guest.play(stay)
+  phone.deliver(server)
+  phone.receive({ ...server.sent.shift()!, logFrom: 999 })
+  assert.ok(guest.display.sending)
+  t.mock.timers.tick(450)
+  phone.deliver(server)
+  assert.equal(server.deliver(phone).logFrom, undefined)
+  assert.deepEqual(guest.frame!.view!.log, host.frame!.view!.log)
+  assert.equal(host.frame!.revision, 1)
+  assert.ok(!guest.display.sending)
+})
+
 test('Пропавший ответ, дубликат и повтор хода не приводят к потере команды или двойному ходу', t => {
   const { host, guest, phone, server, initial, stay, warnings } = setup(t)
   guest.play(stay)
