@@ -27,31 +27,39 @@ export function topbar(playing: boolean, open: boolean, training = false) {
 const statsLine = ({ move, dice, range }: { move: number; dice: number; range: number }) =>
   `<div class="statline"><span>Движение <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>`
 
-export function lobby(ids: string[], advanced: boolean) {
+export function lobby(ids: string[], advanced: boolean, bots: ReadonlySet<string> = new Set()) {
+  const blocked = ids.length < 2 ? 'Нужно хотя бы два героя' :
+    ids.every(id => bots.has(id)) ? 'Нужен хотя бы один человек' : ''
   return `<section class="lobby">
     <div class="cover">
       <div class="illustration">${scene()}</div>
       <h1>${titleArt}</h1>
       <div class="tagline"><p>Стройте аттракционы, боритесь с болезнями и успейте выбраться из Рубена.</p>
-      <div class="facts"><span>${icon('users')} 2–4 игрока</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
+      <div class="facts"><span>${icon('users')} 2–4 героя</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
     </div>
     <div class="setup">
       <div class="setup-heading"><h2>Выберите героев</h2><b>${ids.length} / 4</b></div>
-      <p class="note">Один экран на всех. Первый ход определит бросок.</p>
+      <p class="note">Выберите, кто играет за каждого героя.</p>
       <div class="roster">${Object.values(heroes).map(h => {
-        const seat = ids.indexOf(h.id), chosen = seat !== -1
+        const seat = ids.indexOf(h.id), chosen = seat !== -1, bot = bots.has(h.id)
         return `<div class="candidate" style="--tint:${tint(h.id)}">
           <button data-hero="${h.id}" aria-pressed="${chosen}" class="pick ${chosen ? 'picked' : ''}">
             <span class="ticket">${chosen ? seat + 1 : '+'}</span>${avatar(h.id)}
             <b>${short(h.id)}${variant(h.variant)}</b>
-          </button>${tool('hero/' + h.id, 'Способность героя ' + h.name, 'info')}</div>`
+          </button>${tool('hero/' + h.id, 'Способность героя ' + h.name, 'info')}
+          ${chosen ? `<button class="controller" data-bot="${h.id}" aria-pressed="${bot}"
+            aria-label="${h.name} · За героя играет компьютер" title="${bot ? 'Играть за героя самому' : 'Передать героя компьютеру'}">
+            ${bot ? 'Компьютер' : 'Человек'}
+            <svg class="icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"
+              stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg>
+          </button>` : ''}</div>`
       }).join('')}</div>
       <h3>Режим игры</h3>
       <div class="modes">${['Базовый', 'Продвинутый'].map((m, i) =>
         `<button data-mode="${i}" aria-pressed="${!!i === advanced}">${!!i === advanced ? icon('check') : ''}${m}</button>`).join('')}</div>
       <p class="mode-note">${advanced ? 'Секретные планы дают по 2 очка за каждый собранный узор.' : 'Побег из парка приносит 3 дополнительных очка.'}</p>
       <div class="launch">
-      <button class="primary start" data-ui="start" ${ids.length < 2 ? 'disabled' : ''}>${ids.length < 2 ? 'Нужно хотя бы два героя' : 'Начать партию ' + icon('arrow')}</button>
+      <button class="primary start" data-ui="start" ${blocked ? 'disabled' : ''}>${blocked || 'Начать партию ' + icon('arrow')}</button>
       ${button('lesson', 'Обучение', 'learn', 'book')}</div>
       ${button('about', '✳ Авторские дополнения к правилам 1.1', 'about')}
     </div></section>`
@@ -142,6 +150,9 @@ export const about = `<p>В основе игры — русские прави�
   <p>Участники видят свои руки по очереди. Сохранение на устройстве включает все закрытые данные и рассчитано на игру в доверенной компании.</p>`
 
 export const help = `<p>Наберите больше всех победных очков (ПО). Застраивайте парк, ставьте маркеры контроля и охотьтесь на болезни. В конце сравниваются и очки за контроль.</p>
+  <h3>Игра с компьютером</h3>
+  <p>Под именем выбранного героя нажмите «Человек», чтобы передать его компьютеру. Оставьте себе хотя бы одного героя. Если играете в одиночку, ваша рука открывается автоматически.</p>
+  <p>Компьютер видит только свои карты и общее поле. Задания на изображение реакции ему засчитываются автоматически. Во время его хода можно включить паузу или ускорить игру в четыре раза.</p>
   <h3>Как сделать ход</h3>
   <ol><li>Сбросьте с руки по квадрату за каждую болезнь на вашей клетке.</li>
   <li>Перейдите по соседним квадратам, останьтесь на месте, передвиньте болезни или сдвиньте квадрат. После сдвига откройте реакцию организма.</li>

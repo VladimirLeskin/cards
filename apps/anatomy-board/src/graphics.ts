@@ -1,4 +1,5 @@
 const icons = {
+  robot: '<path d="M12 3v4M9 3h6M2 12v4m20-4v4"/><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M9 12v2m6-2v2m-5 3h4"/>',
   cards: '<path d="M5 18 2 6l12-3 1 4M8 8h13v14H8z"/><path fill="currentColor" stroke="none" d="m14.5 10 3.5 5-3.5 5-3.5-5z"/>',
   book: '<path d="M12 6Q8 2 2 4v15q6-2 10 2 4-4 10-2V4Q16 2 12 6v15"/>',
   sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 4q7 8 0 16"/>',

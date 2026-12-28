@@ -1,11 +1,13 @@
 import { heroes, reactions, tiles } from './catalog.js'
-import { boardGame, startGame, type BoardMatch, type View } from './game.js'
+import { startGame, type BoardMatch, type View } from './game.js'
+import { chooseBotMove } from './bot.js'
+import { computerTurn, handoff, loadParty, saveParty, spectator } from './participants.js'
 import { tileAt } from './geometry.js'
 import { about, button, cmd, finished, help, heroInfo, lobby, passScreen, planInfo, prize,
   short, tileInfo, tool, topbar, variant } from './screens.js'
 import { feedback } from './feedback.js'
 import { animateMove, measure } from './motion.js'
-import { flights } from './transitions.js'
+import { flights, spectatorFlights } from './transitions.js'
 import { coach, highlight, lessonAt, type Practice } from './coach.js'
 import { lessonMove, lessonSummary } from './tutorial.js'
 import { table, targets, type Notice, type Selection } from './table.js'
@@ -13,10 +15,17 @@ import { table, targets, type Notice, type Selection } from './table.js'
 const app = document.querySelector<HTMLElement>('#app')!
 const bar = document.querySelector<HTMLElement>('#bar')!
 const dialog = document.querySelector<HTMLDialogElement>('#panel')!
-dialog.addEventListener('close', () => { if (!dialog.open) dialog.replaceChildren() })
+dialog.addEventListener('close', () => {
+  if (!dialog.open) {
+    dialog.replaceChildren()
+    scheduleBot()
+  }
+})
 const toast = document.querySelector<HTMLElement>('#toast')!
 const key = 'deckforge.anatomy-board.2'
 let team = ['rick', 'morty'], advanced = false, hidden = true
+let bots = new Set<string>(), fast = false, paused = false
+let botTimer: number | undefined
 let match: BoardMatch | undefined, state: View | undefined, selected: Selection = {}
 let timer = 0
 
@@ -26,6 +35,7 @@ function say(text: string) {
   timer = window.setTimeout(() => { toast.textContent = '' }, 3000)
 }
 function panel(title: string, html: string) {
+  window.clearTimeout(botTimer)
   dialog.innerHTML = `<header><h2 id="heading">${title}</h2>${tool('close','Закрыть','close')}</header><div class="content">${html}</div>`
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
@@ -34,6 +44,19 @@ const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 let practice: Practice | undefined
 let notice: Notice | undefined
 let playing: ReturnType<typeof animateMove> | undefined
+function isComputer(v = state) {
+  return !practice && !!v && computerTurn(v, bots)
+}
+
+function scheduleBot() {
+  window.clearTimeout(botTimer)
+  if (!isComputer() || paused || playing || dialog.open || document.hidden) return
+  const expected = state
+  botTimer = window.setTimeout(() => {
+    if (expected !== state || dialog.open || document.hidden || paused) return
+    void submit()
+  }, fast ? 250 : 1000)
+}
 const motionKey = 'deckforge.anatomy-board.motion'
 let motion = !reduced.matches
 try { motion = localStorage.getItem(motionKey) !== 'off' && !reduced.matches } catch { /* Optional setting. */ }
@@ -83,15 +106,16 @@ function draw(resolution?: View) {
   const scroll = app.querySelector('.cards')?.scrollLeft ?? 0
   const tip = practice && v && !v.result && !resolution ? coach(v, practice.index, selected) : undefined
   bar.innerHTML = resolution ? `<div class="brand">DECKFORGE</div><nav>${button('skip-animation','Пропустить','btn','arrow')}</nav>` :
-    topbar(!!v, !!v && !hidden, !!practice)
+    topbar(!!v, !!v && !hidden && !isComputer(v), !!practice)
   app.inert = !!resolution
   // Hold the previous viewport during a flight, even when the controls below
   // the board collapse. A new track may extend beyond these bounds.
   const previous = resolution && app.querySelector<HTMLElement>('.map')
-  const display = { ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
+  const display = { ...(!practice ? { bots, fast, paused } : {}),
+    ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
     ...(previous ? { bounds: previous.dataset.bounds!.split(' '), height: previous.offsetHeight } : {}) }
   // On reload there is no public notice. Never use private log entries as a handoff recap.
-  app.innerHTML = v ? (hidden ? passScreen({ ...v, log: [] }, notice) : table(v, selected, display)) : lobby(team, advanced)
+  app.innerHTML = v ? (hidden ? passScreen({ ...v, log: [] }, notice) : table(v, selected, display)) : lobby(team, advanced, bots)
   const box = app.querySelector('.map')
   if (box) { observer.observe(box); fit() }
   const hand = app.querySelector('.cards')
@@ -101,22 +125,24 @@ function draw(resolution?: View) {
 
 function save() {
   if (!practice) {
-    try { localStorage.setItem(key, JSON.stringify(match!.save())) }
+    try { localStorage.setItem(key, JSON.stringify(saveParty(match!, bots))) }
     catch { say('Хранилище недоступно. Игра продолжится без автосохранения.') }
   }
   // A reaction may ask a player other than the turn owner to answer.
   return match!.actorId
 }
 function sync(cover: boolean, viewer = save()) {
-  state = match!.getView(viewer)
-  hidden = cover && !state.result && !practice
+  const view = match!.getView(viewer)
+  state = isComputer(view) ? spectator(view) : view
+  hidden = cover && !practice && handoff(view, bots)
   // The dialog's close event can arrive after the next player's handoff.
-  if (hidden) dialog.replaceChildren()
+  if (hidden || isComputer()) dialog.replaceChildren()
   selected = {}
   resetMap()
   draw()
-  if (hidden) window.scrollTo(0,0)
+  if (hidden || (cover && isComputer())) window.scrollTo(0,0)
   if (state.result) showResult()
+  scheduleBot()
 }
 
 function runLesson(index = 0) {
@@ -137,14 +163,24 @@ function leaveLesson() {
   else draw()
 }
 
-async function submit(id: string) {
+async function submit(id?: string) {
   if (!state || !match || hidden || playing) return
-  const before = state, who = before.viewerId
-  const move = before.moves.find(m => m.id === id)
+  const computer = isComputer()
+  if (computer !== (id === undefined)) return
+  const who = match.actorId
+  const before = computer ? match.getView(who) : state
+  const move = computer ? chooseBotMove(before) : before.moves.find(m => m.id === id)
   if (!move || (practice && lessonMove(before, practice.index).id !== id)) return
   const frames = motion && typeof Element.prototype.animate === 'function' ? measure(app) : undefined
   const result = match.submit(who, move.action)
-  if (!result.ok) return say('Ход недоступен. Выберите другой вариант.')
+  if (!result.ok) {
+    if (computer) {
+      paused = true
+      draw()
+      return say('Не удалось выполнить ход компьютера. Партия приостановлена.')
+    }
+    return say('Ход недоступен. Выберите другой вариант.')
+  }
   dialog.close()
   // Persist the committed position before the first frame. Motion never submits commands.
   const next = save()
@@ -158,10 +194,12 @@ async function submit(id: string) {
     if (frames && plan?.length) {
       // Retain this player's perspective through the last flight. The next hand
       // is only rendered after the privacy screen has been dismissed.
-      draw({ ...after, active: before.active, result: null, moves: [], prompt: '' })
+      const frame = { ...after, active: before.active, result: null, moves: [], prompt: '' }
+      draw(computer ? spectator(frame) : frame)
       const cards = app.querySelector('.cards')
       if (cards && plan.some(f => f.to.startsWith('tile:'))) cards.scrollLeft = cards.scrollWidth
-      playing = animateMove(app, frames, plan, notice)
+      const visible = computer ? spectatorFlights(plan, before.active) : plan
+      playing = animateMove(app, frames, visible, notice, computer && fast ? 4 : 1)
       await playing.done
     }
   } finally {
@@ -171,7 +209,10 @@ async function submit(id: string) {
   }
 }
 window.addEventListener('resize', () => playing?.stop())
-document.addEventListener('visibilitychange', () => { if (document.hidden) playing?.stop() })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) playing?.stop()
+  scheduleBot()
+})
 function chooseTile(id: string) {
   const v = state!, t = tiles[id]!
   const options = v.moves.filter(m => m.kind !== 'build' && m.tile === id)
@@ -227,6 +268,14 @@ function controls(ui: string) {
       if (practice) return runLesson(Math.max(0, practice.index - 1))
       return
     case 'skip-animation': return playing?.stop()
+    case 'bot-pause':
+    case 'bot-speed':
+      if (!isComputer()) return
+      if (ui === 'bot-speed') fast = !fast
+      else paused = !paused
+      draw()
+      scheduleBot()
+      return
     case 'last':
       if (!notice) return
       return panel('Последнее действие', `<h3>${notice.title}</h3><p>${notice.detail}</p>
@@ -238,6 +287,8 @@ function controls(ui: string) {
     case 'about': return panel('Об адаптации', about)
     case 'close': return dialog.close()
     case 'start':
+      if (team.length < 2 || team.every(id => bots.has(id))) return
+      paused = false
       notice = undefined
       match = startGame(team, advanced, crypto.getRandomValues(new Uint32Array(1))[0]!)
       return sync(true)
@@ -248,6 +299,7 @@ function controls(ui: string) {
         button('clear','Завершить и выбрать героев','primary wide') + button('close', 'Продолжить игру', 'btn wide'))
       return controls('clear')
     case 'clear':
+      window.clearTimeout(botTimer)
       dialog.close()
       try { localStorage.removeItem(key) } catch { /* Storage is optional. */ }
       team = v!.players.map(p => p.hero)
@@ -304,11 +356,18 @@ document.addEventListener('click', e => {
   const el = (e.target as Element).closest('button')
   if (!el || el.disabled || (el.dataset.cell && dragged && e.detail)) return
   if (playing && el.dataset.ui !== 'skip-animation') return
-  const { ui, hero, mode, move, tile, cell } = el.dataset
+  const { ui, hero, mode, move, tile, cell, bot } = el.dataset
   if (ui) return controls(ui)
-  if (hero) {
-    if (team.includes(hero)) team = team.filter(id => id !== hero)
-    else if (team.length < 4) team.push(hero)
+  if (bot && !match && team.includes(bot)) {
+    if (bots.has(bot)) bots.delete(bot)
+    else bots.add(bot)
+    draw()
+    app.querySelector<HTMLButtonElement>(`[data-bot="${bot}"]`)?.focus({ preventScroll: true })
+  } else if (hero) {
+    if (team.includes(hero)) {
+      team = team.filter(id => id !== hero)
+      bots.delete(hero)
+    } else if (team.length < 4) team.push(hero)
     else return say('Максимум четыре игрока. Сначала снимите выбор с одного героя.')
     draw()
   } else if (mode) { advanced = mode === '1'; draw() }
@@ -326,8 +385,9 @@ function load() {
   try { data = localStorage.getItem(key) } catch { say('В этом браузере автосохранение недоступно.') }
   if (data) {
     try {
-      const snapshot = JSON.parse(data)
-      match = boardGame(snapshot.advanced).restoreMatch(snapshot)
+      const party = loadParty(JSON.parse(data))
+      match = party.match
+      bots = party.bots
       return sync(true, match.actorId)
     } catch { say('Сохранение не удалось прочитать. Можно начать новую партию.') }
   }

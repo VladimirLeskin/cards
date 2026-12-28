@@ -1,2 +1,42 @@
 @import './table.css';
 @import './lesson.css';
+
+/* The control sits inside the hero's frame but is a separate button. */
+.candidate { --switch: 33px; --inset: 7px }
+.candidate .pick { height:100% }
+.candidate .picked { padding-bottom:calc(var(--switch) + var(--inset) + 6px) }
+.candidate .controller {
+  position:absolute; inset:auto var(--inset) var(--inset); min-height:var(--switch);
+  gap:6px; border-radius:10px; font-size:clamp(12px,1vw,15px);
+  background:#102036; color:var(--tint); border:1px solid color-mix(in srgb,var(--tint) 48%,transparent)
+}
+.controller .icon { width:1em; height:1em }
+.candidate .controller[aria-pressed=true] { background:var(--tint); color:var(--ink) }
+@media(hover:hover) {
+  .candidate:has(.controller) .pick:hover { transform:none }
+  .candidate .controller:hover { border-color:white; box-shadow:0 0 0 1px white }
+}
+@media(max-width:560px) {
+  .candidate { --switch:31px; --inset:4px }
+  .candidate .controller { font-size:clamp(11px,3vw,13px); gap:3px; border-radius:9px }
+}
+@media(max-width:355px) {
+  .candidate .controller .icon { display:none }
+  .candidate .pick b { font-size:3.25vw }
+}
+
+.bot-avatar { position:relative; flex:none }
+.bot-avatar > [role=img] {
+  position:absolute; bottom:-2px; right:-4px; display:grid; place-items:center;
+  width:20px; height:20px; border-radius:7px; color:var(--ink); background:var(--tint);
+  border:1.5px solid #142338; font-size:13px;
+}
+.bot-status { display:flex; gap:9px; align-items:center; color:var(--ice); font-size:15px; font-weight:650 }
+.bot-status .icon { width:24px; height:24px }
+.bot-controls { display:flex; gap:8px }
+.bot-controls .btn { flex:1; white-space:nowrap; padding-inline:8px; font-size:14px }
+.bot-controls [aria-pressed=true] { border-color:var(--ice); color:var(--ice) }
+@media(max-width:900px) {
+  .bot-status { width:100%; font-size:14px }
+  .bot-avatar > [role=img] { width:16px; height:16px; font-size:10px }
+}
