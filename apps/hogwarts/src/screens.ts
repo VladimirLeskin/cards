@@ -1,6 +1,7 @@
 import { heroes, cards, darkArts, locations, villains, type Card, type HeroId } from './catalog.js'
 import { art, portrait } from './art.js'
 import { castle } from './castle.js'
+import { playerCount } from './rules.js'
 import type { Move, View } from './game.js'
 
 const paths = {
@@ -8,6 +9,7 @@ const paths = {
   book: '<path d="M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15"/>',
   scroll: '<path d="M6 3H20a2 2 0 0 1 2 2v2h-4V5a2 2 0 0 1 2-2M6 3a2 2 0 0 0-2 2v12m14-12v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2h12v2a2 2 0 0 0 2 2M8 8h6m-6 4h6"/>',
   restart:'<path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/>',
+  room:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2m-1-17a4 4 0 0 1 0 8m3 2q4 1 4 6v1"/>',
   close:'<path d="m5 5 14 14m0-14L5 19"/>',
   arrow:'<path d="M2 12h20m-7-7 7 7-7 7"/>',
   attack:'<path fill="currentColor" d="M14 2 4 14h7l-2 8L20 9h-8Z"/>',
@@ -27,28 +29,30 @@ export const cmd = (m:Move, label=m.label, cls='primary') =>
 export const short = (hero:HeroId) => heroes[hero].name.split(' ')[0]!
 const variant = (extra:boolean) => extra ? '<sup title="Авторское дополнение" aria-label="Авторское дополнение">✳</sup>' : ''
 const kind = { ally:'Союзник', spell:'Заклинание', item:'Предмет' }
-const level = ['Обычная','Средняя','Высокая','Осада']
+export const level = ['Обычная','Средняя','Высокая','Осада']
 const difficultyNotes = [
   'На обеих локациях в начале нет влияния злодеев.',
   'На первой локации уже есть 1 жетон влияния.',
   'На первой локации уже есть 2 жетона влияния.',
   'Каждая локация открывается с 1 жетоном влияния.',
 ]
-export function header(game:boolean) {
+export function header(game:boolean, online=false) {
   return `<div class="brand">${icon('brand')} Deckforge</div>
     ${game ? '<div class="running-title">Битва за Хогвартс <i>·</i> I</div>' : ''}
-    <nav>${game ? tool('scroll','Журнал') : ''}${tool('book','Правила')}${game ? tool('restart','Новая партия') : ''}</nav>`
+    <nav>${game ? tool('scroll','Журнал') : ''}${tool('book','Правила')}${game ? online ? tool('room','Комната') : tool('restart','Новая партия') : ''}</nav>`
 }
 const scenery = castle()
 export function lobby(ids:HeroId[], difficulty:number) {
+  const {min,max}=playerCount
+  const disabled=ids.length<min||ids.length>max?'disabled':''
   return `<section class="lobby">
     <div class="poster">${scenery}<div class="title">
       <div class="ornament">${icon('star')} Часть I ${icon('star')}</div>
       <h1>Битва за <b>Хогвартс</b></h1>
-    </div><div class="facts">2–4 игрока <i>✦</i> 11+ <i>✦</i> Кооперативная игра</div></div>
+    </div><div class="facts">${min}–${max} игрока <i>✦</i> 11+ <i>✦</i> Кооперативная игра</div></div>
     <div class="setup frame">
       <h2>Соберите команду</h2>
-      <p>Выберите от двух до четырёх волшебников. Первый выбранный начинает игру.</p>
+      <p>Выберите от ${min} до ${max} волшебников. Первый выбранный начинает игру.</p>
       <div class="roster">${Object.values(heroes).map(h=>{
         const i=ids.indexOf(h.id)
         return `<div class="candidate">
@@ -60,15 +64,18 @@ export function lobby(ids:HeroId[], difficulty:number) {
       <div class="diff"><h3>Сложность</h3></div>
       <div class="levels">${level.map((title,i)=>`<button data-difficulty="${i}" aria-pressed="${difficulty===i}">${title}</button>`).join('')}</div>
       <p class="description">${difficultyNotes[difficulty]}</p>
-      <button data-ui="start" class="primary start" ${ids.length<2?'disabled':''}>${ids.length<2?'Выберите двух волшебников':'Начать партию '+icon('arrow')}</button>
+      <div class="launch">
+        <button data-ui="start" class="primary start" ${disabled}>Начать партию ${icon('arrow')}</button>
+        <button data-ui="online" class="minor" ${disabled}>${icon('room')} По сети</button>
+      </div>
       ${btn('edition', '✳ О картах первой части','link')}
     </div></section>`
 }
 
 const tokenNames = { health:'Здоровье', attack:'Атака', seals:'Печати' }
-function players(v:View) {
+function players(v:View, online:boolean) {
   return `<div class="party">${v.players.map((p,i)=>`<button data-ui="hero/${p.hero}" data-player="${i}" class="member ${i===v.active?'current':''}">
-    <span class="portrait">${portrait(p.hero)}</span>
+    <span class="portrait">${portrait(p.hero)}${online&&v.viewerId===p.id?'<span class="my-seat">Вы</span>':''}</span>
     <span class="player-name">${short(p.hero)}${p.health===0?' · без сознания':''}</span>
     <span class="resources">${(['health','attack','seals'] as const).map(key =>
       `<span data-value="${key}" aria-label="${tokenNames[key]} ${p[key]}" title="${tokenNames[key]}">${icon(key)}${p[key]}</span>`).join('')}</span>
@@ -96,7 +103,7 @@ function foe(v:View) {
   if(!id) return `<button data-ui="villain" class="subject empty"><span class="label">Злодей побеждён</span>
     <strong>${villains[v.defeated.at(-1)!]!.name}</strong><span class="caption">${v.result?'Победа команды':'Новый злодей появится в конце хода.'}</span></button>`
   const villain=villains[id]!
-  return `<button class="subject foe ${v.phase==='villain'?'ready':''}" data-ui="villain">
+  return `<button class="subject foe ${v.moves.some(m=>m.kind==='villain')?'ready':''}" data-ui="villain">
     <span class="label">Злодей ${v.defeated.length+1} / 3</span><span class="portrait">${portrait(id)}</span>
     <strong>${villain.name}</strong><span class="foe-health">${icon('health')} ${villain.health-v.damage} / ${villain.health}</span>
     <span class="bar"><span style="width:${100*(villain.health-v.damage)/villain.health}%"></span></span></button>`
@@ -118,19 +125,32 @@ function library(v:View) {
     <div class="row"><h2>Карты Хогвартса</h2><span>${icon('cards')}${v.marketLeft}</span></div>
     <div class="shop">${v.market.map((id,i)=>id?cardButton(v,id,i,true):
       '<div class="vacancy">'+(v.marketLeft?'Новая карта в конце хода':'Колода пуста')+'</div>').join('')}</div>
-    <small>Нажмите на карту для покупки и подробностей.</small></section>`
+    <small>Нажмите на карту, чтобы узнать подробности.</small></section>`
 }
-function commandBar(v:View) {
+type OnlineDisplay = { host:boolean; connected:boolean; sending:boolean; info:string; pending?:string }
+
+function commandBar(v:View, online?:OnlineDisplay) {
   const attack=v.moves.find(m=>m.kind==='attack')
   const actions=v.moves.filter(m=>['dark','villain','choice','end'].includes(m.kind))
   const headline={dark:'Тёмные искусства',villain:'Способность злодея',action:'Действия',discard:'Сброс',choice:'Выбор',finished:'Итоги'}[v.phase]
   const p=v.players[v.active]!
-  const note=v.phase==='action'&&!p.hand.length&&!attack&&!v.moves.some(m=>m.kind==='buy')?
-    'Доступных действий больше нет. Передайте ход следующему волшебнику.':v.prompt
+  let note=v.prompt, extra=''
+  if(online&&!v.result&&!online.connected) {
+    note=online.info||'Связь прервана. Ждём возвращения всех игроков.'
+    extra=online.info?btn('room-retry','Восстановить связь'):btn('room','Комната')
+  } else if(online?.sending) {
+    note=online.pending||'Ждём подтверждения хода…'
+  } else if(online&&!v.result&&!v.moves.length) {
+    const responder=v.decision?.status==='waiting'?v.decision.playerId:p.id
+    const player=v.players.find(x=>x.id===responder)??p
+    note=`Сейчас ${v.decision?.status==='waiting'?'выбирает':'ходит'} ${short(player.hero)}. Вы можете посмотреть карты команды.`
+  } else if(v.phase==='action'&&!p.hand.length&&!attack&&!v.moves.some(m=>m.kind==='buy')) {
+    note='Доступных действий больше нет. Передайте ход следующему волшебнику.'
+  }
   return `<section class="command ${v.phase}" aria-live="polite">
     <div><div class="label">Ход ${v.turn.number} · ${short(p.hero)} · ${headline}</div>
     <p>${note}</p></div>
-    <div class="actions">${attack?cmd(attack,icon('attack')+' Атаковать','strike'):''}
+    <div class="actions">${extra}${attack?cmd(attack,icon('attack')+' Атаковать','strike'):''}
       ${actions.map(m=>cmd(m,m.label,m.kind==='end'&&v.moves.length>1?'minor':'primary')).join('')}
       ${v.result?btn('results','Итоги партии','primary'):''}
     </div></section>`
@@ -139,14 +159,15 @@ function hand(v:View) {
   const p=v.players[v.active]!
   return `<section class="hand"><div class="row"><h2>Рука · ${short(p.hero)}</h2>
     <div class="zones"><span data-pile="deck" title="Осталось в личной колоде">${icon('cards')} ${p.deck}</span>${btn('played','В игре · '+p.played.length,'link')}${btn('discard','Сброс · '+p.discard.length,'link')}</div></div>
-    <div class="fan ${v.phase==='discard'?'throw':''}">${p.hand.map((id,i)=>cardButton(v,id,i)).join('') || '<p>Все карты разыграны</p>'}</div>
+    <div class="fan ${v.moves.some(m=>m.kind==='discard')?'throw':''}">${p.hand.map((id,i)=>cardButton(v,id,i)).join('') || '<p>Все карты разыграны</p>'}</div>
   </section>`
 }
 
-export function table(v:View) {
-  return `<section class="table">${players(v)}
+export function table(v:View, online?:OnlineDisplay) {
+  if (online&&(!online.connected||online.sending)) v={...v,moves:[]}
+  return `<section class="table">${players(v,!!online)}
     <div class="threats">${locationPanel(v)}${darkPanel(v)}${foe(v)}</div>
-    ${commandBar(v)}${hand(v)}${library(v)}
+    ${commandBar(v,online)}${hand(v)}${library(v)}
     <button class="recent" data-ui="scroll">${icon('scroll')}<span>${v.log.at(-1)??'Начало партии'}</span>${icon('arrow')}</button>
   </section>`
 }
@@ -171,7 +192,9 @@ export function heroInfo(id:HeroId,v?:View) {
 export const edition=`<p>Неофициальная адаптация первой части по русскому буклету игры. Здесь две локации, три злодея, десять событий и тридцать карт Хогвартса.</p>
   <p>Звёздочка ✳ отмечает авторские карты. В буклете показаны примеры. Для Рона, Гермионы и Невилла добавлены восемь личных карт, для общего ряда — «Встречное заклятие». Число копий в колодах выбрано для этой версии.</p>
   <p>Правила следующих частей находятся в отдельных коробочках. В этой версии доступна часть I.</p>`
-export const help=`<h3>Защитите школу</h3><p>Победите всех трёх злодеев раньше, чем они захватят обе локации. У команды один экран. Все руки можно посмотреть, нажав на портрет.</p>
+export const help=`<h3>Защитите школу</h3><p>Победите всех трёх злодеев раньше, чем они захватят обе локации. Играйте за одним экраном или по сети. Нажмите на портрет любого волшебника, чтобы посмотреть его карты.</p>
+  <h3>Игра по сети</h3><p>Выберите команду и сложность, нажмите «По сети» и выберите своего волшебника. Отправьте каждому гостю его личную ссылку. Когда все подключатся, начните партию. Держите вкладку ведущего открытой.</p>
+  <p>Все видят руку активного игрока. Действия доступны только тому, кто сейчас ходит или делает выбор. При потере связи игра встаёт на паузу. Чтобы вернуться, откройте свою ссылку ещё раз. Ведущий может скопировать её в разделе «Комната».</p>
   <h3>Ход волшебника</h3>
   <ol><li>Откройте событие тёмных искусств. Когда колода опустеет, сброс перемешается.</li>
   <li>Разыграйте способность активного злодея. Некоторые способности действуют при каждом добавлении влияния или вынужденном сбросе.</li>

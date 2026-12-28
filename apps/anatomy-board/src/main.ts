@@ -14,7 +14,7 @@ import { lessonMove, lessonSummary } from './tutorial.js'
 import { onlineCanAct, table, targets, type Notice, type Selection } from './table.js'
 import { createHost, Online, restoreHost } from './online.js'
 import { previewMove, remainingFlights, type Preview } from './preview.js'
-import { readInvite } from './invites.js'
+import { readInvite } from '@deckforge/multiplayer'
 import { Room, type RoomFrame } from './room.js'
 import { roomPanel, roomScreen, roomSetup } from './room-ui.js'
 

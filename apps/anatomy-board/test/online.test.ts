@@ -58,7 +58,7 @@ function setup(t: TestContext, observer?: Wire) {
     return client
   }
   host.connect()
-  observer?.receive({ tab: 'observer', stamp: 1 })
+  observer?.receive({ app: 'deckforge.park', tab: 'observer', stamp: 1 })
   let guest = open()
   t.after(() => {
     guest.dispose()

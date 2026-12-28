@@ -3,8 +3,7 @@ import { test } from 'node:test'
 import { chooseBotMove } from '../src/bot.js'
 import { heroes } from '../src/catalog.js'
 import { game } from '../src/engine.js'
-import { inviteUrl, isFrame, newInvite, newKey, readInvite } from '../src/invites.js'
-import { createHost } from '../src/online.js'
+import { createHost, isFrame } from '../src/online.js'
 import { Room } from '../src/room.js'
 import { roomSetup } from '../src/room-ui.js'
 import { lobby } from '../src/screens.js'
@@ -41,25 +40,11 @@ test('Ведущий и боты занимают места, а приглаш�
   const team = Object.keys(heroes).slice(0, game(true).playerCount.max)
   const bots = new Set(team.slice(2))
   const room = new Room(team, bots, true, team[0]!, 2)
-  assert.deepEqual(createHost(room).seats.map(s => s.hero), [team[1]])
+  assert.deepEqual(createHost(room).seats.map(s => s.seat), [team[1]])
   assert.match(roomSetup(team, bots, true), /для гостей — 1\./)
   room.setPresent(team[1]!, true)
   assert.ok(room.start())
   assert.equal(received(room, team[1]!).view!.players.length, team.length)
-})
-
-test('Личная ссылка хранит приглашение только во фрагменте и требует точного формата', () => {
-  const hostKey = newKey(), token = newInvite(hostKey)
-  assert.match(token, /^[a-f0-9]{64}\.[a-f0-9]{64}$/)
-  assert.ok(!token.includes(hostKey))
-  assert.notEqual(newInvite(hostKey), token)
-  const base = 'https://example.org/cards/pr/12/anatomy-board/?lang=ru'
-  const url = new URL(inviteUrl(base + '#host', token))
-  assert.equal(readInvite(url.hash), token)
-  url.hash = ''
-  assert.equal(url.href, base)
-  for (const hash of ['', '#host', '?join=' + token, '#join=' + token.slice(1), '#join=' + token + '0',
-    '#join=' + 'x'.repeat(64), '#join=' + token + '&extra=1']) assert.equal(readInvite(hash), undefined)
 })
 
 test('Гость отклоняет неверный состав, чужие закрытые данные и разметку в полученном кадре', () => {

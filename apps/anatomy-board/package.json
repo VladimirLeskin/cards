@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@deckforge/engine": "*",
-    "nostr-tools": "2.27.0"
+    "@deckforge/multiplayer": "*"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

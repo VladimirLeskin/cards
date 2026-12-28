@@ -1,0 +1,27 @@
+{
+  "name": "@deckforge/multiplayer",
+  "version": "0.1.0",
+  "description": "Сетевые комнаты для настольных игр Deckforge",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run typecheck && node --import tsx --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "nostr-tools": "2.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.3",
+    "typescript": "5.9.3"
+  },
+  "license": "MIT"
+}

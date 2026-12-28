@@ -3,7 +3,7 @@ import { finalizeEvent, getPublicKey, verifyEvent, type Event } from 'nostr-tool
 import { v2 } from 'nostr-tools/nip44'
 import { hexToBytes } from 'nostr-tools/utils'
 import { guestAddress } from './invites.js'
-import { record } from './model.js'
+import { record } from './input.js'
 
 // NIP-01 ephemeral events. Relays see fresh public keys, timing and sizes.
 // Seat IDs, moves and views are inside NIP-44 encrypted messages.
