@@ -13,6 +13,10 @@ for (const game of ["drunkard", "hogwarts", "anatomy-board"]) {
 }
 
 const label = process.env.PAGES_LABEL?.trim();
+for (const preview of ["vk", "yandex"]) {
+  mkdirSync(resolve(site, preview), { recursive: true });
+  copyFileSync(resolve(root, "pages", preview, "index.html"), resolve(site, preview, "index.html"));
+}
 const banner = label ? standMarkup(label) : "";
 const html = readFileSync(resolve(root, "pages", "index.html"), "utf8").replace("<!-- stand -->", banner);
 writeFileSync(resolve(site, "index.html"), html);

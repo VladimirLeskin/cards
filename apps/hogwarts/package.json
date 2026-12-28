@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "@deckforge/engine": "*",
-    "@deckforge/multiplayer": "*"
+    "@deckforge/multiplayer": "*",
+    "@deckforge/platform": "*"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
