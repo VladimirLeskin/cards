@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { startGame } from '../src/game.js'
+import { previewMove } from '../src/preview.js'
 import { onlineCanAct, table } from '../src/table.js'
 
 const online = { host: false, connected: true, sending: false }
@@ -49,6 +50,39 @@ test('Потеря связи и отправка хода блокируют д
   assert.match(delayed, /Ведущий ещё не подтвердил ход/)
   assert.match(delayed, /data-ui="room-retry"/)
   assert.doesNotMatch(delayed, /data-move=/)
+})
+
+test('Ожидающий гость видит постройку без очков и реакции, отказ возвращает исходную руку и действия', () => {
+  const m = startGame(['rick', 'morty', 'annie'], true, 2)
+  const stay = m.getView('p1').moves.find(x => x.kind === 'stay')!
+  assert.ok(m.submit('p1', stay.action).ok)
+  const v = m.getView('p1')
+  const build = v.moves.find(x => x.kind === 'build' && x.tile === 'clot' && !x.focus)!
+  const preview = previewMove(v, build.id)!
+  const pending = table(v, {}, { online: { ...online, sending: true }, preview })
+  assert.match(pending, /pending-move/)
+  assert.ok(pending.includes(`data-cell="${build.cell}"`))
+  assert.ok(pending.includes(build.label))
+  assert.match(pending, /Ждём подтверждения/)
+  assert.ok(pending.includes(`data-score="0">${v.players[0]!.points}<`))
+  assert.doesNotMatch(pending, /data-move=|class="reaction"|data-tile="clot"|class="card [^"]*legal/)
+  const restored = table(v, {}, { online })
+  assert.deepEqual(visibleCards(restored), v.players[0]!.hand)
+  assert.ok(visibleCards(restored).includes('clot'))
+  assert.match(restored, /data-move=/)
+  assert.doesNotMatch(restored, /pending-move|Ждём подтверждения/)
+})
+
+test('При задержке добора рубашки остаются закрытыми и доступно восстановление связи', () => {
+  const m = startGame(['rick', 'morty'], true, 0)
+  assert.ok(m.submit('p1', m.getView('p1').moves.find(x => x.kind === 'stay')!.action).ok)
+  const v = m.getView('p1')
+  const preview = previewMove(v, v.moves.find(x => x.kind === 'draw')!.id)!
+  const html = table(v, {}, { online: { ...online, connected: false, sending: true }, preview })
+  assert.deepEqual(visibleCards(html), v.players[0]!.hand)
+  assert.equal(html.match(/class="card pending-back"/g)?.length, 2)
+  assert.match(html, /data-ui="room-retry"/)
+  assert.doesNotMatch(html, /data-move=|class="card [^"]*legal/)
 })
 
 test('Во время обмена отвечает следующий участник, даже если ход всё ещё принадлежит ведущему', () => {

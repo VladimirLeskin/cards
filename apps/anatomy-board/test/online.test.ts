@@ -26,7 +26,7 @@ class Wire {
   async close() {}
 }
 
-function setup(t: TestContext) {
+function setup(t: TestContext, observer?: Wire) {
   t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 100000 })
   const storage = new Map<string, string>()
   const globals = {
@@ -41,15 +41,24 @@ function setup(t: TestContext) {
   }
   const old = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const)
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value })
-  const source = createHost(new Room(['rick', 'morty'], new Set(), true, 'morty', 0))
+  const source = createHost(observer ? new Room(['rick', 'morty', 'annie'], new Set(), true, 'annie', 2)
+    : new Room(['rick', 'morty'], new Set(), true, 'morty', 0))
   const server = new Wire(), phone = new Wire(), warnings: string[] = []
+  if (observer) {
+    const first = server.connect.bind(server)
+    server.connect = (...args) => args[0] === source.seats[1]!.token ? observer.connect(...args) : first(...args)
+  }
+  const receipts: NonNullable<Online['pendingMove']>[] = []
   const host = new Online(source, () => {}, s => warnings.push(s), server)
   const open = () => {
-    const client = new Online(source.seats[0]!.token, () => {}, s => warnings.push(s), phone)
+    const client = new Online(source.seats[0]!.token, (_, accepted) => {
+      if (accepted) receipts.push(accepted)
+    }, s => warnings.push(s), phone)
     client.connect()
     return client
   }
   host.connect()
+  observer?.receive({ tab: 'observer', stamp: 1 })
   let guest = open()
   t.after(() => {
     guest.dispose()
@@ -64,12 +73,98 @@ function setup(t: TestContext) {
   host.start()
   const initial = server.deliver(phone)
   const stay = guest.frame!.view!.moves.find(m => m.kind === 'stay')!.id
-  return { host, guest, server, phone, warnings, initial, stay, reload: () => {
+  return { host, guest, server, phone, warnings, receipts, initial, stay, reload: () => {
     guest.dispose()
     t.mock.timers.tick(10)
     return guest = open()
   } }
 }
+
+test('Только автор получает подтверждение и только один раз, даже если ответ пришёл дважды', t => {
+  const observer = new Wire()
+  const { guest, phone, server, receipts, stay } = setup(t, observer)
+  const previous = guest.frame
+  guest.play(stay)
+  const pending = guest.pendingMove
+  assert.deepEqual(pending, { id: stay, revision: 0 })
+  assert.equal(guest.frame, previous)
+  guest.play('another')
+  assert.equal(phone.sent.length, 1)
+  phone.deliver(server)
+  const reply = server.deliver(phone)
+  assert.deepEqual(reply.accepted, pending)
+  assert.ok(observer.sent.length > 0 && observer.sent.every(message => !('accepted' in message)))
+  phone.receive(reply)
+  assert.equal(guest.pendingMove, undefined)
+  assert.equal(receipts.length, 1)
+  assert.equal(receipts[0], pending)
+})
+
+test('Изменение состава, чужой вариант и более поздний ход не подтверждают предварительную анимацию', t => {
+  const { guest, phone, server, receipts, initial, stay } = setup(t)
+  guest.play(stay)
+  const version = Number(initial.version) + 1
+  phone.receive({ ...initial, version, accepted: guest.pendingMove })
+  assert.equal(guest.pendingMove?.id, stay)
+  phone.deliver(server)
+  const reply = server.sent.shift()!
+  phone.receive({ ...reply, version: version + 1, accepted: { id: 'another', revision: 0 } })
+  assert.equal(guest.pendingMove, undefined)
+  assert.equal(guest.frame!.revision, 1)
+  guest.play(guest.frame!.view!.moves[0]!.id)
+  phone.receive(reply)
+  assert.ok(guest.pendingMove)
+  phone.receive({ ...initial, version: version + 2, accepted: guest.pendingMove,
+    frame: { ...guest.frame!, revision: 3 } })
+  assert.equal(guest.pendingMove, undefined)
+  assert.equal(guest.frame!.revision, 3)
+  assert.deepEqual(receipts, [])
+})
+
+test('После потери подтверждения повтор возвращает полный кадр и оставшиеся эффекты', t => {
+  const { guest, host, phone, server, receipts, stay } = setup(t)
+  guest.play(stay)
+  phone.deliver(server)
+  server.deliver(phone)
+  const draw = guest.frame!.view!.moves.find(m => m.kind === 'draw')!
+  guest.play(draw.id)
+  const pending = guest.pendingMove
+  phone.deliver(server)
+  const lost = server.sent.shift()!
+  t.mock.timers.tick(450)
+  phone.deliver(server)
+  const retry = server.deliver(phone)
+  assert.equal(retry.logFrom, undefined)
+  assert.equal(retry.rejected, undefined)
+  assert.deepEqual(retry.accepted, pending)
+  assert.equal(receipts.at(-1), pending)
+  assert.equal(host.frame!.revision, 2)
+  assert.ok(guest.frame!.flights!.length)
+  assert.deepEqual(guest.frame!.view!.log, host.frame!.view!.log)
+  phone.receive(lost)
+  assert.equal(receipts.length, 2)
+})
+
+test('Возвращение с уже принятым ходом восстанавливает его подтверждение в первом полном кадре', t => {
+  const { guest, host, phone, server, receipts, stay, reload } = setup(t)
+  guest.play(stay)
+  phone.deliver(server)
+  server.sent.length = 0
+  t.mock.timers.tick(33000)
+  assert.ok(!host.display.connected)
+  phone.sent.length = 0
+  const restored = reload()
+  const pending = restored.pendingMove
+  assert.deepEqual(pending, { id: stay, revision: 0 })
+  phone.deliver(server)
+  const reply = server.deliver(phone)
+  assert.equal(reply.logFrom, undefined)
+  assert.equal(server.sent.length, 0)
+  assert.equal(receipts[0], pending)
+  assert.equal(restored.pendingMove, undefined)
+  assert.deepEqual(restored.frame!.view!.log, host.frame!.view!.log)
+  assert.equal(host.frame!.revision, 1)
+})
 
 test('Пропавший ход повторяется через 450 мс, подтверждение отменяет дальнейшие повторы', t => {
   const { host, guest, phone, server, stay } = setup(t)
@@ -184,7 +279,7 @@ test('Первое сообщение после долгого обрыва и 
 })
 
 test('Изменение состава подключений не подтверждает ход, явный отказ возвращает управление', t => {
-  const { guest, phone, server, initial, warnings } = setup(t)
+  const { guest, phone, server, initial, warnings, receipts } = setup(t)
   guest.play('unavailable')
   const version = Number(initial.version) + 1
   phone.receive({ ...initial, version })
@@ -195,6 +290,7 @@ test('Изменение состава подключений не подтве
   phone.receive({ ...reply, version })
   assert.ok(!guest.display.sending && guest.display.connected)
   assert.match(warnings[0]!, /отклонил/)
+  assert.deepEqual(receipts, [])
 })
 
 test('Даже при постоянных обновлениях от ведущего гость сообщает, что он на связи', t => {

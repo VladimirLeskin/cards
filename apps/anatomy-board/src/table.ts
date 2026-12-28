@@ -5,6 +5,7 @@ import { markers, neighbors, tileAt } from './geometry.js'
 import { activeEffects, type feedback } from './feedback.js'
 import type { View } from './game.js'
 import { computerTurn } from './participants.js'
+import type { Preview } from './preview.js'
 import { avatar, button, cellTitle, cmd, face, picture, prize, short, tint, tool, variant } from './screens.js'
 
 export type Notice = ReturnType<typeof feedback>
@@ -15,7 +16,7 @@ export function onlineCanAct(v: View, online: OnlineDisplay) {
 }
 
 type Display = {
-  coach?: string; notice?: Notice; bounds?: string[]; height?: number; online?: OnlineDisplay
+  coach?: string; notice?: Notice; bounds?: string[]; height?: number; online?: OnlineDisplay; preview?: Preview
   bots?: ReadonlySet<string>; fast?: boolean; paused?: boolean
 }
 export type Selection = { tile?: string; focus?: string; shifting?: boolean; from?: string }
@@ -77,17 +78,19 @@ function map(v: View, s: Selection, bounds?: string[], waiting = false) {
     ${v.countdown !== null ? `<div class="warning">${icon('heart')} Ходов до конца · ${v.countdown}</div>` : ''}</div>`
 }
 
-function hand(v: View, s: Selection) {
+function hand(v: View, s: Selection, backs = 0) {
   const who = v.players.find(p => p.id === v.viewerId)
   if (v.result || !who) return ''
-  return `<section class="hand"><div class="hand-head"><h3>Ваша рука <small>${who.hand.length} / 5</small></h3>
+  const pending = Array.from({ length: backs }, (_, i) =>
+    `<span class="card pending-back" data-back="${i}" role="img" aria-label="Закрытый квадрат">${tileArt('back')}</span>`).join('')
+  return `<section class="hand"><div class="hand-head"><h3>Ваша рука <small>${who.hand.length + backs} / 5</small></h3>
     ${who.plan ? button('plan', 'Секретный план', 'plan', 'book') : '<small>Базовая игра</small>'}</div>
     <div class="cards">${who.hand.map(id => {
       const t = tiles[id]!
       const legal = v.moves.some(m => m.focus === id || (m.tile === id && (!s.focus || m.focus === s.focus)))
       return `<button class="card ${t.color} ${s.tile === id || s.focus === id ? 'chosen' : ''} ${legal ? 'legal' : ''}"
         data-tile="${id}" title="${t.text}">${face(t)}</button>`
-    }).join('') || '<p class="note">Рука пуста. В фазе действия можно взять два квадрата.</p>'}</div></section>`
+    }).join('') + pending || '<p class="note">Рука пуста. В фазе действия можно взять два квадрата.</p>'}</div></section>`
 }
 
 function guide(v: View, s: Selection) {
@@ -143,15 +146,15 @@ function humanControls(v: View, s: Selection) {
     </div>`
 }
 
-function waitingFor(v: View, online: OnlineDisplay, computer: boolean) {
+function waitingFor(v: View, online: OnlineDisplay, computer: boolean, preview?: Preview) {
   const name = short(v.players[v.active]!.hero)
   const retry = !online.connected && online.sending
   const status = retry ? 'Ведущий ещё не подтвердил ход. Повторяем отправку…' :
     !online.connected ? 'Связь прервана. Ждём подключения.' :
-    online.sending ? 'Отправляем ваш ход…' :
+    online.sending ? (preview ? 'Ждём подтверждения' : 'Отправляем ваш ход…') :
     computer ? 'Играет компьютер · ' + name :
     (v.phase === 'choice' ? 'Сейчас отвечает ' : 'Сейчас ходит ') + name
-  return `<p class="prompt waiting" role="status">${status}</p>
+  return `<p class="prompt waiting" role="status">${preview ? `<span>${preview.label}<small>${status}</small></span>` : status}</p>
     ${retry ? button('room-retry', 'Восстановить связь', 'btn') :
       online.connected ? '' : button('room', 'Комната', 'btn')}`
 }
@@ -159,7 +162,7 @@ function waitingFor(v: View, online: OnlineDisplay, computer: boolean) {
 function sidebar(v: View, s: Selection, display: Display, computer: boolean, waiting?: OnlineDisplay) {
   const p = v.players[v.active]!, h = heroes[p.hero]!, { move, dice, range } = v.stats
   const event = v.reaction && reactions[v.reaction]
-  const roll = v.roll.map(n => `<b class="dice">${'⚀⚁⚂⚃⚄⚅'[n - 1]}</b>`).join('')
+  const roll = display.preview ? '' : v.roll.map(n => `<b class="dice">${'⚀⚁⚂⚃⚄⚅'[n - 1]}</b>`).join('')
   return `<aside>
     ${piles(v)}
     ${display.coach ?? ''}
@@ -168,9 +171,9 @@ function sidebar(v: View, s: Selection, display: Display, computer: boolean, wai
         `<div class="stats"><span>Шаги <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>
         ${event ? `<div class="reaction">${tileArt(event.kind === 'event' ? 'reaction' : event.kind)}
         <strong>${event.name}${variant(event.variant)}</strong></div>` : ''}
-        ${waiting ? waitingFor(v, waiting, computer) : computer ? computerControls(v, display) : humanControls(v, s)}`}
+        ${waiting ? waitingFor(v, waiting, computer, display.preview) : computer ? computerControls(v, display) : humanControls(v, s)}`}
       </div>
-    ${display.notice ? recap(display.notice) : ''}
+    ${display.notice && !display.preview ? recap(display.notice) : ''}
     <div class="extra">
       ${!v.result && !event && !s.tile && !s.focus ? `<button data-ui="hero/${h.id}" class="power" style="--tint:${tint(h.id)}">
         ${avatar(h.id)}<span><b>${short(h.id)}${variant(h.variant)} ${v.usePower ? '' : '· бонус отключён'}</b>${h.text}</span></button>` : ''}
@@ -183,10 +186,11 @@ function sidebar(v: View, s: Selection, display: Display, computer: boolean, wai
 export function table(view: View, selection: Selection, display: Display = {}) {
   const waiting = display.online && !view.result && !onlineCanAct(view, display.online) ? display.online : undefined
   // A move may still be selected when the connection drops or the server is replying.
-  const v = waiting ? { ...view, moves: [] } : view
+  const preview = waiting?.sending && !waiting.host ? display.preview : undefined
+  const v = preview?.view ?? (waiting ? { ...view, moves: [] } : view)
   const s = waiting ? {} : selection
   const style = display.height ? `style="--board-height:${display.height}px"` : ''
   const computer = !!display.bots && computerTurn(v, display.bots)
-  return `<section class="table${computer ? ' computer-turn' : ''}${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
-    ${players(v, display)}${map(v,s,display.bounds,!!waiting)}${sidebar(v,s,display,computer,waiting)}${computer && !display.online ? '' : hand(v,s)}</section>`
+  return `<section class="table${preview ? ' pending-move' : ''}${computer ? ' computer-turn' : ''}${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
+    ${players(v, display)}${map(v,s,display.bounds,!!waiting)}${sidebar(v,s,display,computer,waiting)}${computer && !display.online ? '' : hand(v,s,preview?.backs)}</section>`
 }

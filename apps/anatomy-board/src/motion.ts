@@ -25,7 +25,7 @@ export function measure(app: HTMLElement) {
     frame.set(key, { el, x: clamp(x, 12, innerWidth - 12), y: clamp(y, 12, innerHeight - 12),
       size: Math.min(r.width, r.height) })
   }
-  for (const attr of ['tile','cell','piece','bug','marker','seat','score','pile']) {
+  for (const attr of ['tile','back','cell','piece','bug','marker','seat','score','pile']) {
     for (const el of app.querySelectorAll<HTMLElement>(`[data-${attr}]`)) {
       const id = el.dataset[attr]!
       add((attr === 'pile' ? id : attr + ':' + id) as Anchor, el)
@@ -112,7 +112,7 @@ function trajectory(f: Flight, from: Point, to: Point, via: Point[]): Keyframe[]
 
 // All animations belong to one transaction. Skipping, resizing or hiding the
 // tab cancels every copy before the handoff or the next choice is rendered.
-export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], notice: Notice, speed = 1) {
+export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], notice: Notice | undefined, speed = 1) {
   const after = measure(app), animations: Animation[] = []
   const layer = document.createElement('div')
   layer.className = 'fx-layer'
@@ -162,11 +162,11 @@ export function animateMove(app: HTMLElement, before: Frame, plan: Flight[], not
     if (f.reveal) {
       animate(target.el, [{opacity:0},{opacity:1}], f.at + f.duration - 55, 85)
     }
-    pulse(target, f.at + f.duration - 70)
+    if (notice) pulse(target, f.at + f.duration - 70)
     for (const [i, step] of via.entries()) pulse(step, f.at + (i + 1) * f.duration / (via.length + 1) - 70)
   }
-  for (const key of notice.cells) pulse(after.get(`cell:${key}`), 100)
-  for (const i of notice.seats) pulse(after.get(`seat:${i}`), 140)
+  for (const key of notice?.cells ?? []) pulse(after.get(`cell:${key}`), 100)
+  for (const i of notice?.seats ?? []) pulse(after.get(`seat:${i}`), 140)
   if (plan.some(f => f.sprite === 'shot')) for (const die of app.querySelectorAll<HTMLElement>('.dice')) {
     animate(die, [{ transform:'scale(.25) rotate(-240deg)' }, { transform:'scale(1.25) rotate(15deg)' },
       { transform:'scale(1) rotate(0)' }], 0, 370)

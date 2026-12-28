@@ -1,4 +1,12 @@
 .room-nav,.lobby-lesson { color:var(--ice) }
+.pending-move .waiting { align-items:flex-start }
+.pending-move .waiting::before { margin-top:.4em; box-shadow:0 0 0 4px #6de7dc1c }
+.pending-move .waiting small { display:block; font-size:.88em; margin-top:3px }
+.pending-move .pending-back {
+  display:grid; place-items:center; background:#183753; border:2px solid var(--ice);
+  padding:6px; box-shadow:0 3px 0 #305974,0 6px 0 #071224
+}
+.pending-move .card { cursor:default; transform:none }
 .room-screen {
   min-height:calc(100svh - var(--bar)); display:grid; place-items:center;
   padding:12px var(--gutter) clamp(28px,6svh,85px)

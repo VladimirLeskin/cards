@@ -7,13 +7,18 @@ const hostKey = 'deckforge.park.host.1'
 const offline = 'Нет связи с сетью. Восстанавливаем подключение…'
 const waiting = 'Нет связи с ведущим. Проверьте, открыта ли комната. Повторяем подключение…'
 const confirming = 'Ждём подтверждения от ведущего. Повторяем отправку хода…'
-type Pending = { id: string; revision: number }
+type Pending = Readonly<{ id: string; revision: number }>
 type Invitation = { hero: string; token: string }
 type Host = { room: Room; key: string; seats: Invitation[] }
 type Message = Record<string, unknown>
 type Link = {
   send: (msg: Message) => Promise<void>
   tab: string; seen: number; last: number; lastTab: string
+  accepted?: Pending
+}
+
+function sameMove(move: Pending, receipt: unknown) {
+  return record(receipt) && receipt.id === move.id && receipt.revision === move.revision
 }
 
 export function createHost(room: Room): Host {
@@ -63,13 +68,14 @@ export class Online {
   info = ''
   closed = false
   get hosting() { return !!this.host }
+  get pendingMove() { return this.pending }
   get display() {
     const s = this.frame?.status
     const connected = !!s && !this.info && !this.closed && s.team.every(h => s.bots.includes(h) || s.present.includes(h))
     return { host: this.hosting, connected, sending: !!this.pending }
   }
 
-  constructor(source: Host | string, private readonly refresh: (frame?: RoomFrame) => void,
+  constructor(source: Host | string, private readonly refresh: (frame?: RoomFrame, accepted?: Pending) => void,
     private readonly warn: (text: string) => void,
     private readonly relay: Pick<Relay, 'connect' | 'connected' | 'reconnect' | 'close'> = new Relay()) {
     if (typeof source === 'string') {
@@ -192,6 +198,7 @@ export class Online {
       return
     }
     if (tab === link.lastTab && data.stamp <= link.last) return
+    if (tab !== link.lastTab) delete link.accepted
     link.lastTab = tab
     link.last = data.stamp
     link.seen = Date.now()
@@ -208,9 +215,16 @@ export class Online {
     // The first packet after a timeout may itself carry a move.
     const move = text(data.id) && natural(data.revision) ? { id: data.id, revision: data.revision } : undefined
     if (move && room.play(hero, move.revision, move.id)) {
+      link.accepted = move
       const previous = this.frame?.view?.log.length ?? 0
       const known = data.version === this.version && data.logSize === previous
-      return this.broadcast(true, { hero, logSize: known ? previous : 0 })
+      return this.broadcast(true, { hero, accepted: move, logSize: known ? previous : 0 })
+    }
+    // A retry can recover the full view and the last animation, but only
+    // for the original seat and while that action is still the latest.
+    if (move && sameMove(move, link.accepted) && this.frame?.revision === move.revision + 1) {
+      if (rejoined) return this.broadcast(false, { hero, accepted: move, logSize: 0 })
+      return void link.send({ tab, version: this.version, accepted: move, frame: room.frame(hero, true) })
     }
     if (rejoined) {
       this.broadcast()
@@ -254,8 +268,9 @@ export class Online {
     // refuses this exact move at the current revision.
     const move = this.pending
     const advanced = move && data.frame.revision > move.revision
-    const rejected = move && record(data.rejected) && data.rejected.id === move.id &&
-      data.rejected.revision === move.revision && !advanced
+    const accepted = move && data.frame.revision === move.revision + 1 && sameMove(move, data.accepted)
+      ? move : undefined
+    const rejected = move && !advanced && sameMove(move, data.rejected)
     if (data.version === this.version && !rejected && (!this.info || move)) return
     // Only the immediate reply to our own move can omit the known log.
     // A retry or a fresh connection always gets the full log.
@@ -269,7 +284,7 @@ export class Online {
     this.version = data.version
     this.info = this.pending && this.info === confirming ? confirming : ''
     this.frame = data.frame
-    this.refresh(this.frame)
+    this.refresh(this.frame, accepted)
   }
 
   private save() {
@@ -282,19 +297,22 @@ export class Online {
     }
   }
 
-  private broadcast(animate = false, reply?: { hero: string; logSize: number }) {
+  private broadcast(animate = false, reply?: { hero: string; accepted: Pending; logSize: number }) {
     const room = this.host!.room
     if (animate) this.save()
     this.version = Math.max(Date.now(), this.version + 1)
     window.clearTimeout(this.botTimer)
-    const send = (hero: string, link: Link, logSize = 0) => {
+    const send = (hero: string, link: Link) => {
       if (!link.tab) return
-      const frame = room.frame(hero, animate)
+      const actor = reply?.hero === hero ? reply : undefined
+      const frame = room.frame(hero, animate || !!actor)
+      const logSize = actor?.logSize ?? 0
       if (logSize && frame.view) frame.view.log = frame.view.log.slice(logSize)
-      void link.send({ tab: link.tab, version: this.version, frame, ...(logSize ? { logFrom: logSize } : {}) })
+      void link.send({ tab: link.tab, version: this.version, frame,
+        ...(actor ? { accepted: actor.accepted } : {}), ...(logSize ? { logFrom: logSize } : {}) })
     }
     // All seats share the same sockets. Queue the actor's reply first.
-    if (reply) send(reply.hero, this.links.get(reply.hero)!, reply.logSize)
+    if (reply) send(reply.hero, this.links.get(reply.hero)!)
     for (const [hero, link] of this.links) if (hero !== reply?.hero) send(hero, link)
     this.frame = room.frame(room.host, animate)
     this.refresh(this.frame)

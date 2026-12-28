@@ -12,6 +12,7 @@ import { coach, highlight, lessonAt, type Practice } from './coach.js'
 import { lessonMove, lessonSummary } from './tutorial.js'
 import { onlineCanAct, table, targets, type Notice, type Selection } from './table.js'
 import { createHost, Online, restoreHost } from './online.js'
+import { previewMove, remainingFlights, type Preview } from './preview.js'
 import { readInvite } from './invites.js'
 import { Room, type RoomFrame } from './room.js'
 import { roomPanel, roomScreen, roomSetup } from './room-ui.js'
@@ -32,6 +33,9 @@ let bots = new Set<string>(), fast = false, paused = false
 let botTimer: number | undefined
 let match: BoardMatch | undefined, state: View | undefined, selected: Selection = {}
 let online: Online | undefined
+// Only the guest's rendering uses this projection. State and the journal
+// always refer to the last frame received from the host.
+let pendingVisual: { move: NonNullable<Online['pendingMove']>; preview: Preview } | undefined
 let timer = 0
 
 function say(text: string) {
@@ -118,6 +122,7 @@ function draw(resolution?: View) {
   const previous = resolution && app.querySelector<HTMLElement>('.map')
   const display = { ...(!practice ? { bots, fast, paused } : {}),
     ...(online ? { online: online.display } : {}),
+    ...(pendingVisual ? { preview: pendingVisual.preview } : {}),
     ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
     ...(previous ? { bounds: previous.dataset.bounds!.split(' '), height: previous.offsetHeight } : {}) }
   // On reload there is no public notice. Never use private log entries as a handoff recap.
@@ -139,16 +144,47 @@ function enterRoom(source: ReturnType<typeof createHost> | string) {
   dialog.close()
   hidden = false
   // Let the transport flush its WebSocket sends before rebuilding the board.
-  const session: Online = new Online(source, frame => queueMicrotask(() => {
-    if (online === session) refreshRoom(frame)
+  const session: Online = new Online(source, (frame, accepted) => queueMicrotask(() => {
+    if (online === session) refreshRoom(frame, accepted)
   }), say)
   online = session
   refreshRoom(online.frame)
   online.connect()
 }
 
-function refreshRoom(frame?: RoomFrame) {
+function showPending(view: View, move: NonNullable<Online['pendingMove']>) {
+  const first = pendingVisual?.move !== move
+  if (first) {
+    const preview = previewMove(view, move.id)
+    pendingVisual = preview ? { move, preview } : undefined
+  }
+  const plan = pendingVisual?.preview.flights
+  const before = first && plan?.length && motion && !document.hidden && !dialog.open &&
+    typeof Element.prototype.animate === 'function' ? measure(app) : undefined
+  draw()
+  const hand = app.querySelector('.cards')
+  if (first && hand && pendingVisual?.preview.backs) hand.scrollLeft = hand.scrollWidth
+  if (!before || !plan) return
+  const effect = playing = animateMove(app, before, plan, undefined, 2)
+  void effect.done.then(() => {
+    if (playing !== effect) return
+    effect.stop()
+    playing = undefined
+  })
+}
+
+function refreshRoom(frame?: RoomFrame, accepted?: Online['pendingMove']) {
   const session = online!
+  const shown = pendingVisual
+  const confirmed = shown && shown.move === accepted ? shown.preview : undefined
+  // A fast reply can arrive in mid-flight. Finish the gesture once, unless
+  // a newer frame, a refusal or a closed room supersedes it in the meantime.
+  if (confirmed && playing) {
+    void playing.done.then(() => {
+      if (online === session && session.frame === frame && pendingVisual === shown) refreshRoom(frame, accepted)
+    })
+    return
+  }
   const previous = state
   playing?.stop()
   playing = undefined
@@ -163,18 +199,22 @@ function refreshRoom(frame?: RoomFrame) {
   if (started) window.scrollTo(0, 0)
   if ((dialog.open && dialog.querySelector('.room-panel')) || (session.closed && state))
     panel('Сетевая комната', roomContent())
+  const pending = session.pendingMove
+  if (state && pending && pending.revision === session.frame?.revision) return showPending(state, pending)
+  pendingVisual = undefined
   const finish = () => {
     draw()
     if (!previous?.result && state?.result) showResult()
   }
-  if (!previous || !state || !frame?.flights?.length || !notice || dialog.open || !motion ||
+  const plan = confirmed ? remainingFlights(confirmed, frame?.flights ?? []) : shown ? [] : frame?.flights
+  if (!previous || !state || !plan?.length || !notice || dialog.open || !motion ||
     document.hidden || !Element.prototype.animate) return finish()
   // A newer position can arrive before a flight ends. Only the current
   // animation may restore the controls, and it never submits a command.
   const before = measure(app)
   draw({ ...state, active: previous.active, moves: [], prompt: '', result: null })
   const ownMove = previous.players[previous.active]?.id === previous.viewerId
-  const effect = playing = animateMove(app, before, frame.flights, notice, ownMove ? 2 : 1)
+  const effect = playing = animateMove(app, before, plan, notice, ownMove ? 2 : 1)
   void effect.done.then(() => {
     if (playing !== effect) return
     effect.stop()
