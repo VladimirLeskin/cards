@@ -7,7 +7,7 @@ import { record, text } from './model.js'
 import { loadParty, saveParty } from './participants.js'
 import { flights, spectatorFlights, type Flight } from './transitions.js'
 
-type Settings = { advanced: boolean }
+export type Settings = { advanced: boolean }
 type Animation = { notice: ReturnType<typeof feedback>; flights: Flight[] }
 export type RoomFrame = Frame<View, Settings, Animation>
 export type RoomStatus = RoomFrame['status']

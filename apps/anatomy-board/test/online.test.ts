@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { createHost, Online } from '../src/online.js'
-import { Room } from '../src/room.js'
 
 type Message = Record<string, unknown>
 
@@ -12,6 +11,17 @@ class Wire {
   resets = 0
   sent: Message[] = []
   receive!: (data: Message) => void
+  constructor(private readonly observer?: Wire) {}
+  listen(_key: string, receive: (peer: string, data: Message) => void) {
+    const first = 'a'.repeat(64), second = 'b'.repeat(64)
+    this.receive = data => receive(first, data)
+    if (this.observer) this.observer.receive = data => receive(second, data)
+    return async (peer: string, data: unknown) => {
+      const target = peer === second ? this.observer : this
+      assert.ok(target)
+      target.sent.push(JSON.parse(JSON.stringify(data)))
+    }
+  }
   connect(_token: string, _key: string | undefined, receive: (data: Message) => void) {
     this.receive = receive
     return async (data: unknown) => { this.sent.push(JSON.parse(JSON.stringify(data))) }
@@ -26,7 +36,7 @@ class Wire {
   async close() {}
 }
 
-function setup(t: TestContext, observer?: Wire) {
+function connect(t: TestContext, options: Parameters<typeof createHost>[0], observer?: Wire) {
   t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 100000 })
   const storage = new Map<string, string>()
   const globals = {
@@ -41,24 +51,18 @@ function setup(t: TestContext, observer?: Wire) {
   }
   const old = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const)
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value })
-  const source = createHost(observer ? new Room(['rick', 'morty', 'annie'], new Set(), true, 'annie', 2)
-    : new Room(['rick', 'morty'], new Set(), true, 'morty', 0))
-  const server = new Wire(), phone = new Wire(), warnings: string[] = []
-  if (observer) {
-    const first = server.connect.bind(server)
-    server.connect = (...args) => args[0] === source.seats[1]!.token ? observer.connect(...args) : first(...args)
-  }
+  const source = createHost(options)
+  const server = new Wire(observer), phone = new Wire(), warnings: string[] = []
   const receipts: NonNullable<Online['pendingMove']>[] = []
   const host = new Online(source, () => {}, s => warnings.push(s), server)
   const open = () => {
-    const client = new Online(source.seats[0]!.token, (_, accepted) => {
+    const client = new Online(source.token, (_, accepted) => {
       if (accepted) receipts.push(accepted)
     }, s => warnings.push(s), phone)
     client.connect()
     return client
   }
   host.connect()
-  observer?.receive({ app: 'deckforge.park', tab: 'observer', stamp: 1 })
   let guest = open()
   t.after(() => {
     guest.dispose()
@@ -70,15 +74,64 @@ function setup(t: TestContext, observer?: Wire) {
   })
   phone.deliver(server)
   server.deliver(phone)
-  host.start()
-  const initial = server.deliver(phone)
-  const stay = guest.frame!.view!.moves.find(m => m.kind === 'stay')!.id
-  return { host, guest, server, phone, warnings, receipts, initial, stay, reload: () => {
+  assert.equal(!!guest.frame, false)
+  assert.equal(guest.lobby?.me, null)
+  return { host, guest, server, phone, warnings, receipts, token: source.token, reload: () => {
     guest.dispose()
     t.mock.timers.tick(10)
     return guest = open()
   } }
 }
+
+function setup(t: TestContext, observer?: Wire) {
+  const clients = connect(t, {
+    team: observer ? ['rick', 'morty', 'annie'] : ['rick', 'morty'], host: observer ? 'annie' : 'morty',
+    settings: { advanced: true }, seed: observer ? 2 : 0,
+  }, observer)
+  const { host, guest, phone, server, token } = clients
+  guest.pick('rick')
+  phone.deliver(server)
+  server.deliver(phone)
+  assert.equal(guest.lobby?.me, 'rick')
+  if (observer) {
+    observer.receive({ app: 'deckforge.park', room: token.slice(65), tab: 'observer', stamp: 1, pick: 'morty' })
+    server.deliver(phone)
+  }
+  assert.ok(host.lobby?.ready)
+  host.start()
+  const initial = server.deliver(phone)
+  const stay = guest.frame!.view!.moves.find(m => m.kind === 'stay')!.id
+  return { ...clients, initial, stay }
+}
+
+test('Гость меняет героя до старта, при этом места бота и ведущего сохраняются', t => {
+  const { host, guest, server, phone } = connect(t, {
+    team: ['rick', 'morty', 'annie'], bots: new Set(['morty']), host: 'annie',
+    settings: { advanced: true }, seed: 2,
+  })
+  assert.deepEqual(host.lobby?.slots, [null, 'morty', 'annie'])
+  guest.pick('morty')
+  guest.pick('annie')
+  assert.equal(phone.sent.length, 0)
+  for (const hero of ['bloom', 'scout']) {
+    guest.pick(hero)
+    phone.deliver(server)
+    server.deliver(phone)
+    assert.equal(guest.lobby?.me, hero)
+    assert.deepEqual(host.lobby?.slots, [hero, 'morty', 'annie'])
+  }
+  host.start()
+  server.deliver(phone)
+  assert.equal(guest.lobby, undefined)
+  assert.equal(guest.frame?.status.me, 'scout')
+  assert.deepEqual(guest.frame?.status.bots, ['morty'])
+  const players = guest.frame!.view!.players
+  assert.deepEqual(players.map(p => p.hero), ['scout', 'morty', 'annie'])
+  assert.ok(players[0]!.plan && players[0]!.hand.length)
+  assert.ok(players.slice(1).every(p => !p.hand.length && !p.plan))
+  guest.pick('rick')
+  assert.equal(phone.sent.length, 0)
+})
 
 test('Только автор получает подтверждение и только один раз, даже если ответ пришёл дважды', t => {
   const observer = new Wire()

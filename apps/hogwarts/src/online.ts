@@ -1,8 +1,8 @@
 import { playerIdForSeat } from '@deckforge/engine'
 import { isRoomFrame, multiplayer } from '@deckforge/multiplayer'
-import { cards, darkArts, locations, villains } from './catalog.js'
+import { cards, darkArts, heroes, locations, villains } from './catalog.js'
 import { difficultyLevel, hero, market, natural, record, text } from './model.js'
-import { Room, type RoomFrame } from './room.js'
+import { Room, type RoomFrame, type Settings } from './room.js'
 import { playerCount } from './rules.js'
 
 const card = (id: unknown) => text(id) && Object.hasOwn(cards, id)
@@ -68,7 +68,14 @@ export function isFrame(value: unknown): value is RoomFrame {
       (e.kind !== 'resourceChanged' || text(e.resourceId) && ['health', 'seals', 'attack'].includes(e.resourceId)))
 }
 
-export const { Online, createHost, restoreHost } = multiplayer<RoomFrame>({
-  namespace: 'deckforge.hogwarts', restore: Room.restore, isFrame,
-})
-export type Online = InstanceType<typeof Online>
+export function roomNetwork(formatInvite: (token: string) => string) {
+  return multiplayer<RoomFrame, Settings>({
+    namespace: 'deckforge.hogwarts', formatInvite, restore: Room.restore, isFrame,
+    heroes: Object.keys(heroes), limits: playerCount,
+    isSettings: (value: unknown): value is Settings => record(value) && difficultyLevel(value.difficulty),
+    createRoom(team, host, bots, settings, seed) {
+      if (!hero(host) || !team.every(hero) || bots.size) throw Error('Неверный состав команды')
+      return new Room(team, settings.difficulty, host, seed)
+    },
+  })
+}

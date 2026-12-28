@@ -9,44 +9,64 @@
 .room-card h1{font-size:clamp(28px,5vw,39px);text-align:center;letter-spacing:0;margin:12px 0 24px}
 .room-card .ornament{font-size:11px;letter-spacing:.18em;gap:9px}
 .room-panel,.room-setup{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.room-setup .room-picks{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.room-picks .pick{display:grid;margin:0}
+.room-picks{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.room-picks .pick{position:relative;display:grid;margin:0}
 .room-picks .portrait{width:72px}
+.guest-picks .pick{grid-template-columns:auto 1fr;grid-template-rows:1fr 1fr;gap:0 6px;padding:8px;align-items:end}
+.guest-picks .portrait{grid-row:span 2;width:58px;align-self:center}
+.guest-picks .pick:enabled .portrait{filter:none}
+.guest-picks .pick[aria-pressed=true]{opacity:1}
+.pick-label{align-self:start;font:600 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--gold)}
+.guest-picks .pick:disabled:not([aria-pressed=true]) .pick-label{color:var(--muted)}
 .room-panel .room-count{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;color:var(--gold)}
 .room-panel .room-count span,.room-panel small{color:var(--muted)}
-.room-seats{display:grid;gap:8px}
+.room-order,.room-seats,.room-invite{display:grid;gap:8px}
+.seat-number{color:var(--gold);font:600 17px var(--roman)}
 .room-seat{display:flex;align-items:center;gap:12px;border:1px solid #43536b;background:#0d192c;border-radius:11px;padding:8px 12px}
+.room-seat.vacant{min-height:62px;border-style:dashed;color:var(--muted);background:#112037}
+.guest-picks+.room-order .room-seats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.guest-picks+.room-order .portrait{display:none}
 .room-seat .portrait{width:49px;flex:none}
 .room-seat strong{font:600 19px/1.15 var(--roman)}
 .room-role{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;margin-top:3px}
 .room-role:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 .room-role.here{color:#a5eddc}
-.room-panel .room-seat button{width:auto;margin:0 0 0 auto;padding:7px 10px;font-size:13px;color:var(--gold)}
+.room-invite{justify-items:center}
+.room-invite .minor{display:flex;width:100%;margin:0;color:var(--gold);border-color:#967e54}
+.room-links{width:100%;text-align:center}
 .room-panel>button,.room-panel>small,.room-setup>small{margin:0}
 .room-panel>.link{min-height:34px}
 .room-panel .primary{display:inline-flex}
 .room-links summary{cursor:pointer;color:var(--gold);font-size:14px}
 .room-links label{display:grid;gap:4px;margin-top:10px;font-size:14px}
-.room-links input{width:100%;min-width:0;padding:9px;background:#0d192c;border:1px solid #63758a;color:var(--light);
+.room-links input,#invitation{width:100%;min-width:0;padding:9px;background:#0d192c;border:1px solid #63758a;color:var(--light);
   border-radius:6px;font-size:16px;user-select:all}
+#invitation{user-select:text}
+#invitation[aria-invalid=true]{border-color:#f59b93}
+#invite-error{color:#ffb5a9;font-size:14px}
 @media(max-width:700px){
   .launch{gap:8px}
   .launch .minor{font-size:14px;padding:7px 12px}
   .room-panel,.room-setup{font-size:14px;gap:12px}
   .room-card .ornament:before,.room-card .ornament:after{width:6%}
   .room-seat{gap:8px;padding:7px 9px}
+  .room-seat.vacant{min-height:55px}
   .room-seat strong{font-size:17px}
   .room-seat .portrait{width:39px}
   .room-role{font-size:12px}
-  .room-panel .room-seat button{padding:5px 7px;max-width:110px;line-height:1.25}
   .my-seat{font-size:10px;padding:1px 3px}
+}
+@media(max-width:500px){
+  .guest-picks .pick{grid-template-columns:1fr;grid-template-rows:auto;padding:6px;gap:1px;font-size:17px}
+  .guest-picks .portrait{grid-row:auto;width:48px}
+  .pick-label{font-size:12px}
+  .guest-picks+.room-order .room-seat{font-size:13px;gap:6px;padding:6px 8px;min-height:54px}
 }
 @media(max-width:380px){
   .room-card{padding:18px 14px}
   .room-card .ornament{font-size:10px;letter-spacing:.08em}
   .room-seat .portrait{width:33px}
   .room-seat strong{font-size:15px}
-  .room-panel .room-seat button{max-width:93px;font-size:12px}
   .launch .minor{padding:6px 9px;gap:5px}
   .launch .start{font-size:17px;padding:8px 6px}
 }

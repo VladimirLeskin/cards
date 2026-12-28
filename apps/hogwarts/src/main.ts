@@ -1,14 +1,14 @@
-import { readInvite } from '@deckforge/multiplayer'
+import { parseInvitation, readInvite } from '@deckforge/multiplayer'
 import { heroes, cards, darkArts, villains, locations, type HeroId } from './catalog.js'
 import { startGame, restoreGame, type GameMatch, type View, type Move } from './game.js'
 import { art, portrait } from './art.js'
 import { btn, cardList, cmd, details, edition, header, help, heroInfo, icon, lobby, table, tool } from './screens.js'
 import { animate, capture, previewFlight } from './motion.js'
 import { hero } from './model.js'
-import { createHost, Online, restoreHost } from './online.js'
+import { roomNetwork } from './online.js'
 import { preview } from './preview.js'
-import { Room, type RoomFrame } from './room.js'
-import { roomPanel, roomScreen, roomSetup } from './room-ui.js'
+import type { RoomFrame } from './room.js'
+import { invitationForm, roomPanel, roomScreen, roomSetup } from './room-ui.js'
 import { playerCount } from './rules.js'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -20,6 +20,17 @@ const key = 'deckforge.hogwarts.1'
 let team:HeroId[] = ['harry','ron']
 let difficulty = 0, timer = 0
 let match:GameMatch|undefined, view:View|undefined
+const {createHost,Online,restoreHost}=roomNetwork(token=>{
+  const url=new URL(location.pathname,location.origin)
+  const query=new URLSearchParams(location.search)
+  for(const name of ['v','lang']) {
+    const value=query.get(name)
+    if(value&&/^[a-z0-9_-]{1,32}$/i.test(value)) url.searchParams.set(name,value)
+  }
+  url.hash='join='+token
+  return url.href
+})
+type Online=InstanceType<typeof Online>
 let online:Online|undefined
 let revision = -1
 let sent:{ move:Move; source:ReturnType<typeof capture> }|undefined
@@ -34,15 +45,11 @@ function show(title:string, contents:string) {
   if (!panel.open) panel.showModal()
   panel.scrollTop=0
 }
-function roomContent() {
-  const session=online!
-  return roomPanel(session.frame?.status,session.info,session.hosting,session.invites,session.closed)
-}
 function draw(pending?:string) {
   const offset=app.querySelector('.fan')?.scrollLeft??0
   bar.innerHTML=header(!!view,!!online)
   const display=online?{...online.display,info:online.info,...(pending?{pending}:{})}:undefined
-  app.innerHTML=view?table(view,display):online?roomScreen(roomContent()):lobby(team,difficulty)
+  app.innerHTML=view?table(view,display):online?roomScreen(roomPanel(online)):lobby(team,difficulty)
   const fan=app.querySelector('.fan')
   if(fan) fan.scrollLeft=offset
 }
@@ -68,13 +75,14 @@ function enterRoom(source:ReturnType<typeof createHost>|string) {
 
 function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   const session=online!, previous=view
+  if(session.closed) history.replaceState(null,'',location.pathname+location.search)
   const current=session.frame
   const next=current?.view, pending=session.pendingMove
   const started=!previous&&!!next
   if(started||session.closed||panel.querySelector('[data-move]')) panel.close()
   if(started) window.scrollTo(0,0)
   if((panel.open&&panel.querySelector('.room-panel'))||(session.closed&&next))
-    show('Сетевая комната',roomContent())
+    show('Сетевая комната',roomPanel(session))
 
   const projection=next&&pending&&current.revision===pending.revision?preview(next,pending.id):undefined
   const move=frame?.move
@@ -89,7 +97,7 @@ function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   if(view&&(!session.display.connected||pending)) view={...view,moves:[]}
   revision=current?.revision??-1
   draw(projection?.pending)
-  if(projection?.target&&sent?.source) {
+  if(projection?.target&&sent?.source&&!document.hidden) {
     previewFlight(sent.source,projection.target)
     sent.source=undefined
   }
@@ -101,26 +109,30 @@ function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   if(next?.result&&!previous?.result) results(next)
 }
 
-async function copyLink(id:string) {
-  const url=online?.invites[id]
+async function copyLink() {
+  const url=online?.invite
   if(!url) return
   try {
     await navigator.clipboard.writeText(url)
-    message('Ссылка скопирована')
+    message('Приглашение скопировано')
   } catch {
     const root=panel.open?panel:app
     root.querySelector('.room-links')?.setAttribute('open','')
-    const field=[...root.querySelectorAll('input')].find(input=>input.value===url)
+    const field=root.querySelector<HTMLInputElement>('.room-links input')
     field?.focus()
     field?.select()
-    message('Скопируйте выделенную ссылку')
+    message('Скопируйте выделенное приглашение')
   }
 }
 
 async function leaveRoom() {
   await online?.leave()
+  online=undefined
   history.replaceState(null,'',location.pathname+location.search)
-  location.reload()
+  panel.close()
+  view=match=sent=undefined
+  revision=-1
+  load()
 }
 
 function sync(write:boolean) {
@@ -171,11 +183,15 @@ function controls(ui:string) {
   if(ui.startsWith('host/')&&!online&&!match) {
     const id=ui.slice(5)
     if(!hero(id)||!team.includes(id)) return
-    const room=new Room(team,difficulty,id,crypto.getRandomValues(new Uint32Array(1))[0]!)
+    const source=createHost({team, host:id, settings:{difficulty}, seed:crypto.getRandomValues(new Uint32Array(1))[0]!})
     history.replaceState(null,'','#host')
-    return enterRoom(createHost(room))
+    return enterRoom(source)
   }
-  if(ui.startsWith('copy/')&&online) return copyLink(ui.slice(5))
+  if(ui.startsWith('pick/')) {
+    const id=ui.slice(5)
+    if(hero(id)&&online?.lobby&&!online.hosting&&!online.picking) online.pick(id)
+    return
+  }
   if(ui.startsWith('hero/')) {
     const id=ui.slice(5) as HeroId
     return show(heroes[id].name,heroInfo(id,view))
@@ -184,10 +200,26 @@ function controls(ui:string) {
     case 'online':
       if(team.length<playerCount.min||team.length>playerCount.max||online||match) return
       if(location.protocol==='file:'||!window.isSecureContext)
-        return show('Игра по сети','<p>Для приглашения по ссылке откройте онлайн-версию игры по HTTPS.</p>')
+        return show('Игра по сети','<p>Для сетевой партии откройте онлайн-версию игры по HTTPS.</p>')
       return show('Кем будете играть?',roomSetup(team,difficulty))
-    case 'room': return show('Сетевая комната',roomContent())
-    case 'room-start': return online?.start()
+    case 'join': return show('Войти по приглашению',invitationForm)
+    case 'join-confirm': {
+      const input=panel.querySelector<HTMLInputElement>('#invitation')
+      if(!input||online) return
+      if(!openInvitation(input.value)) {
+        input.setAttribute('aria-invalid','true')
+        panel.querySelector<HTMLElement>('#invite-error')!.hidden=false
+        input.select()
+      }
+      return
+    }
+    case 'copy-room': return copyLink()
+    case 'room':
+      if(online) show('Сетевая комната',roomPanel(online))
+      return
+    case 'room-start':
+      if(online?.hosting&&online.lobby?.ready&&!online.info&&!online.closed) online.start()
+      return
     case 'room-retry':
       online?.retry()
       if(view) panel.close()
@@ -278,8 +310,22 @@ document.addEventListener('click',e=>{
     submit(m)
   }
 })
+panel.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&(e.target as Element).id==='invitation'&&!document.hidden) {
+    e.preventDefault()
+    controls('join-confirm')
+  }
+})
+function openInvitation(value:string) {
+  const token=parseInvitation(value)
+  if(!token) return false
+  history.replaceState(null,'','#join='+token)
+  load()
+  return true
+}
 function load() {
   if(location.hash==='#host'||location.hash.startsWith('#join=')) {
+    view=match=undefined
     try {
       const source=location.hash==='#host'?restoreHost():readInvite(location.hash)
       if(source) return enterRoom(source)
@@ -287,7 +333,9 @@ function load() {
       online?.dispose()
       online=undefined
     }
-    app.innerHTML=roomScreen(roomPanel(undefined,'Комната не найдена. Проверьте ссылку или вернитесь к выбору команды.',false,{},true))
+    panel.close()
+    bar.innerHTML=header(false,false)
+    app.innerHTML=roomScreen(roomPanel({hosting:false,closed:true,info:'Комната не найдена. Проверьте приглашение или вернитесь к выбору команды.'}))
     return
   }
   try {
@@ -304,5 +352,12 @@ function load() {
 }
 window.addEventListener('pagehide',()=>online?.dispose())
 window.addEventListener('pageshow',event=>{if(event.persisted&&online) location.reload()})
-window.addEventListener('hashchange',()=>location.reload())
+window.addEventListener('hashchange',event=>{
+  if(online&&!online.closed) {
+    history.replaceState(null,'',event.oldURL)
+    message('Сначала выйдите из текущей комнаты, затем откройте приглашение.')
+    return
+  }
+  location.reload()
+})
 load()

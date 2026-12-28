@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { useWebSocketImplementation } from 'nostr-tools/relay'
+import type { Event } from 'nostr-tools/pure'
 import { newInvite, newKey } from '../src/invites.js'
 import { address, Relay } from '../src/relay.js'
 
@@ -12,7 +13,9 @@ class Socket {
   readyState = 0
   ack = true
   requests: string[] = []
+  filters: unknown[] = []
   events: string[] = []
+  published: Event[] = []
   onopen?: () => void
   onclose?: (event: object) => void
   onerror?: () => void
@@ -24,10 +27,14 @@ class Socket {
   receive(...payload: unknown[]) { this.onmessage?.({ data: JSON.stringify(payload) }) }
   send(raw: string) {
     if (this.readyState !== Socket.OPEN) return
-    const [type, arg] = JSON.parse(raw)
-    if (type === 'REQ') this.requests.push(arg)
+    const [type, arg, filter] = JSON.parse(raw)
+    if (type === 'REQ') {
+      this.requests.push(arg)
+      this.filters.push(filter)
+    }
     if (type === 'EVENT') {
       this.events.push(arg.id)
+      this.published.push(arg)
       if (this.ack) this.receive('OK', arg.id, true, 'accepted')
     }
   }
@@ -48,6 +55,54 @@ function setup(t: TestContext) {
   }
   return { relay, wait }
 }
+
+test('Одна подписка ведущего различает гостей и доставляет ответы только адресатам', async t => {
+  const { relay, wait } = setup(t)
+  const key = newKey(), first = address(newInvite(key)), second = address(newInvite(key))
+  const inbox: unknown[] = []
+  const send = relay.listen(key, (peer, data) => inbox.push({ peer, data }))
+  for (const socket of Socket.all) socket.open()
+  await wait()
+  const firstChoice = { character: 'a', peer: second.from }
+  const secondChoice = { character: 'b' }
+  const events = [first.seal(firstChoice), second.seal(secondChoice)]
+  for (const socket of Socket.all) {
+    assert.deepEqual(socket.filters, [{ kinds: [events[0]!.kind], '#p': [first.to] }])
+    for (const event of events) socket.receive('EVENT', socket.requests[0], event)
+  }
+  assert.deepEqual(inbox, [{ peer: first.from, data: firstChoice }, { peer: second.from, data: secondChoice }])
+  await send(second.from, { hand: ['b'] })
+  await send(first.from, { hand: ['a'] })
+  assert.equal(Socket.all.length, 3)
+  const [b, a] = Socket.all[0]!.published
+  assert.deepEqual(second.open(b!), { hand: ['b'] })
+  assert.equal(first.open(b!), undefined)
+  assert.deepEqual(first.open(a!), { hand: ['a'] })
+  assert.equal(second.open(a!), undefined)
+  relay.reconnect()
+  for (const socket of Socket.all.slice(3)) socket.open()
+  await wait()
+  const replacement = Socket.all[3]!
+  assert.deepEqual(replacement.filters, Socket.all[0]!.filters)
+  replacement.receive('EVENT', replacement.requests[0], first.seal({ stamp: 1 }))
+  assert.deepEqual(inbox.at(-1), { peer: first.from, data: { stamp: 1 } })
+})
+
+test('Ведущий пропускает чужие, повреждённые и слишком большие сообщения', async t => {
+  const { relay, wait } = setup(t)
+  const key = newKey(), guest = address(newInvite(key))
+  const inbox: unknown[] = []
+  relay.listen(key, (_, msg) => inbox.push(msg))
+  for (const socket of Socket.all) socket.open()
+  await wait()
+  const socket = Socket.all[0]!
+  const valid = guest.seal({ id: 'm1' })
+  for (const event of [address(newInvite(newKey())).seal({ id: 'other' }), { ...valid, sig: '' },
+    guest.seal({ text: 'a'.repeat(5000) }), guest.seal(['wrong format']), valid]) {
+    socket.receive('EVENT', socket.requests[0], event)
+  }
+  assert.deepEqual(inbox, [{ id: 'm1' }])
+})
 
 test('Отказ одного узла не мешает публикации, новый сокет заново подписывает каждое место', async t => {
   const { relay, wait } = setup(t)

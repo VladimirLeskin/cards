@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import { chooseBotMove } from '../src/bot.js'
 import { heroes } from '../src/catalog.js'
 import { game } from '../src/engine.js'
-import { createHost, isFrame } from '../src/online.js'
+import { isFrame } from '../src/online.js'
 import { Room } from '../src/room.js'
-import { roomSetup } from '../src/room-ui.js'
+import { roomPanel, roomSetup } from '../src/room-ui.js'
 import { lobby } from '../src/screens.js'
 
 function received(room: Room, hero: string) {
@@ -22,7 +22,7 @@ test('Выбор героев, комната и проверка у гостя 
       const team = roster.slice(0, size)
       const room = new Room(team, new Set(), advanced, team[0]!, 2)
       assert.ok(lobby(team, advanced).includes(`${size} / ${max}`))
-      assert.equal(createHost(room).seats.length, size - 1)
+      assert.equal(room.guests.length, size - 1)
       for (const guest of room.guests) room.setPresent(guest, true)
       const frame = received(room, team[1]!)
       if (size === max && roster.length > max) {
@@ -36,15 +36,52 @@ test('Выбор героев, комната и проверка у гостя 
   }
 })
 
-test('Ведущий и боты занимают места, а приглашения получают только гости', () => {
+test('Ведущий и боты занимают свои места в порядке хода', () => {
   const team = Object.keys(heroes).slice(0, game(true).playerCount.max)
   const bots = new Set(team.slice(2))
   const room = new Room(team, bots, true, team[0]!, 2)
-  assert.deepEqual(createHost(room).seats.map(s => s.seat), [team[1]])
+  assert.deepEqual(room.guests, [team[1]])
   assert.match(roomSetup(team, bots, true), /для гостей — 1\./)
   room.setPresent(team[1]!, true)
   assert.ok(room.start())
   assert.equal(received(room, team[1]!).view!.players.length, team.length)
+})
+
+test('До старта у ведущего одна ссылка, гость выбирает любого свободного героя из каталога', () => {
+  const lobby = {
+    settings: { advanced: true }, host: 'rick', bots: ['morty'], slots: ['morty', null, 'rick'],
+    me: null, present: ['rick'], ready: false,
+  }
+  const session = { hosting: false, lobby, closed: false, frame: undefined, info: '', invite: '', picking: undefined }
+  const host = { ...session, hosting: true, invite: 'https://example.org/park/#join=room' }
+  const wait = roomPanel(host)
+  assert.equal(wait.match(/data-ui="copy-room"/g)?.length, 1)
+  assert.equal(wait.match(/<input /g)?.length, 1)
+  assert.match(wait, /data-ui="room-start"[^>]*disabled/)
+  assert.doesNotMatch(wait, /data-ui="pick\//)
+  const guest = roomPanel(session)
+  assert.equal(guest.match(/data-ui="pick\//g)?.length, Object.keys(heroes).length)
+  assert.match(guest, /data-ui="pick\/morty"[^>]*disabled/)
+  assert.match(guest, /data-ui="pick\/rick"[^>]*disabled/)
+  assert.doesNotMatch(guest, /data-ui="pick\/scout"[^>]*disabled|copy-room|room-start|<input /)
+  const pending = roomPanel({ ...session, picking: 'scout' })
+  assert.match(pending, /Ждём подтверждения выбора/)
+  assert.match(pending, /data-ui="pick\/annie"[^>]*disabled/)
+  const full = { ...lobby, slots: ['morty', 'scout', 'rick'], present: ['rick', 'scout'], ready: true }
+  const mine = roomPanel({ ...session, lobby: { ...full, me: 'scout' } })
+  assert.match(mine, /data-ui="pick\/scout"[^>]*aria-pressed="true"/)
+  assert.doesNotMatch(mine, /data-ui="pick\/poncho"[^>]*disabled|Все места заняты/)
+  const late = roomPanel({ ...session, lobby: full })
+  assert.match(late, /Все места заняты/)
+  assert.doesNotMatch(late, /data-ui="pick\//)
+  assert.doesNotMatch(roomPanel({ ...host, lobby: full }), /data-ui="room-start"[^>]*disabled/)
+  assert.match(roomPanel({ ...host, lobby: full, info: 'Нет связи' }), /data-ui="room-start"[^>]*disabled/)
+  const room = new Room(full.slots, new Set(full.bots), true, full.host, 0)
+  room.setPresent('scout', true)
+  room.start()
+  const active = roomPanel({ ...session, lobby: undefined, frame: room.frame('scout') })
+  assert.doesNotMatch(active, /pick\/|room-start/)
+  assert.match(active, /Разведчица · вы/)
 })
 
 test('Гость отклоняет неверный состав, чужие закрытые данные и разметку в полученном кадре', () => {

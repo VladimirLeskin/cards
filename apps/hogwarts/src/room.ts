@@ -3,7 +3,7 @@ import { HostedRoom, type Frame } from '@deckforge/multiplayer'
 import { restoreGame, startGame, type GameMatch, type HeroId, type Move, type View } from './game.js'
 import { hero, record } from './model.js'
 
-type Settings = { difficulty: number }
+export type Settings = { difficulty: number }
 type Animation = { move: Move }
 export type RoomFrame = Frame<View, Settings, Animation>
 

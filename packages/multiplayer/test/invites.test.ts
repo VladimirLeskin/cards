@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inviteUrl, newInvite, newKey, readInvite } from '../src/invites.js'
+import { inviteUrl, newInvite, newKey, parseInvitation, readInvite } from '../src/invites.js'
 
-test('Личная ссылка хранит приглашение только во фрагменте и требует точного формата', () => {
+test('Для входа подходят ссылка на комнату и код без адреса', () => {
+  const token = newInvite(newKey())
+  const url = 'https://example.org/game/'
+  for (const value of [token, '  ' + token, inviteUrl(url, token)])
+    assert.equal(parseInvitation(value), token)
+  for (const value of [url, url + token, '#join=' + token, token + ' ' + token, inviteUrl(url, token) + '0'])
+    assert.equal(parseInvitation(value), undefined)
+})
+
+test('Общая ссылка хранит приглашение только во фрагменте и требует точного формата', () => {
   const hostKey = newKey(), token = newInvite(hostKey)
   assert.match(token, /^[a-f0-9]{64}\.[a-f0-9]{64}$/)
   assert.ok(!token.includes(hostKey))

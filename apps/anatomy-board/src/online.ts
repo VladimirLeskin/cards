@@ -1,7 +1,7 @@
 import { isRoomFrame, multiplayer } from '@deckforge/multiplayer'
 import { heroes, plans, reactions, tiles } from './catalog.js'
 import { cell, natural, record, text } from './model.js'
-import { Room, type RoomFrame } from './room.js'
+import { Room, type RoomFrame, type Settings } from './room.js'
 import { playerCount } from './rules.js'
 
 export function isFrame(value: unknown): value is RoomFrame {
@@ -32,7 +32,10 @@ export function isFrame(value: unknown): value is RoomFrame {
       text(f.from) && text(f.to) && text(f.sprite) && natural(f.duration) && natural(f.at)))
 }
 
-export const { Online, createHost, restoreHost } = multiplayer<RoomFrame>({
+export const { Online, createHost, restoreHost } = multiplayer<RoomFrame, Settings>({
   namespace: 'deckforge.park', restore: Room.restore, isFrame,
+  heroes: Object.keys(heroes), limits: playerCount,
+  isSettings: (value: unknown): value is Settings => record(value) && typeof value.advanced === 'boolean',
+  createRoom: (team, host, bots, settings, seed) => new Room(team, bots, settings.advanced, host, seed),
 })
 export type Online = InstanceType<typeof Online>

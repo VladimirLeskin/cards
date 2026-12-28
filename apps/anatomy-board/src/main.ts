@@ -15,7 +15,7 @@ import { onlineCanAct, table, targets, type Notice, type Selection } from './tab
 import { createHost, Online, restoreHost } from './online.js'
 import { previewMove, remainingFlights, type Preview } from './preview.js'
 import { readInvite } from '@deckforge/multiplayer'
-import { Room, type RoomFrame } from './room.js'
+import type { RoomFrame } from './room.js'
 import { roomPanel, roomScreen, roomSetup } from './room-ui.js'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -137,8 +137,7 @@ function draw(resolution?: View) {
 }
 
 function roomContent() {
-  const session = online!
-  return roomPanel(session.frame?.status, session.info, session.hosting, session.invites, session.closed)
+  return roomPanel(online)
 }
 
 function enterRoom(source: ReturnType<typeof createHost> | string) {
@@ -224,16 +223,16 @@ function refreshRoom(frame?: RoomFrame, accepted?: Online['pendingMove']) {
   })
 }
 
-async function copyLink(hero: string) {
-  const url = online?.invites[hero]
+async function copyLink() {
+  const url = online?.invite
   if (!url) return
   try {
     await navigator.clipboard.writeText(url)
-    say('Ссылка для героя ' + short(hero) + ' скопирована')
+    say('Ссылка на комнату скопирована')
   } catch {
     const root = dialog.open ? dialog : app
-    root.querySelector('details')?.setAttribute('open', '')
-    const input = [...root.querySelectorAll('input')].find(field => field.value === url)
+    root.querySelector('.room-links')?.setAttribute('open', '')
+    const input = root.querySelector<HTMLInputElement>('.room-links input')
     input?.focus()
     input?.select()
     say('Скопируйте выделенную ссылку')
@@ -392,12 +391,13 @@ function controls(ui: string) {
       { ...v, moves: [] } : v))
   }
   if (ui.startsWith('host/') && !online && !match) {
-    const hero = ui.slice(5)
-    const room = new Room(team, bots, advanced, hero, crypto.getRandomValues(new Uint32Array(1))[0]!)
+    const host = ui.slice(5)
+    if (!team.includes(host) || bots.has(host)) return
+    const source = createHost({ team, host, bots, settings: { advanced }, seed: crypto.getRandomValues(new Uint32Array(1))[0]! })
     history.replaceState(null, '', '#host')
-    return enterRoom(createHost(room))
+    return enterRoom(source)
   }
-  if (ui.startsWith('copy/') && online) return copyLink(ui.slice(5))
+  if (ui.startsWith('pick/')) return online?.pick(ui.slice(5))
   switch (ui) {
     case 'online':
       if (!validPlayerCount(team.length)) return say(`Выберите от ${playerCount.min} до ${playerCount.max} героев.`)
@@ -406,6 +406,7 @@ function controls(ui: string) {
         return panel('Игра по сети', '<p>Для приглашения по ссылке откройте онлайн-версию игры по HTTPS.</p>')
       return panel('Кем будете играть?', roomSetup(team, bots, advanced))
     case 'room': return panel('Сетевая комната', roomContent())
+    case 'copy-room': return copyLink()
     case 'room-start': return online?.start()
     case 'room-retry':
       online?.retry()
@@ -413,7 +414,7 @@ function controls(ui: string) {
       return say('Восстанавливаем связь…')
     case 'room-leave':
       if (online?.hosting && !state?.result) return panel('Закрыть комнату?',
-        '<p>Партия завершится для всех, а ссылки перестанут действовать.</p>' +
+        '<p>Партия завершится для всех, а ссылка перестанет действовать.</p>' +
         button('room-confirm','Закрыть комнату','primary wide') + button('close', 'Отмена', 'btn wide'))
       return leaveRoom()
     case 'room-confirm': return leaveRoom()
@@ -556,7 +557,7 @@ function load() {
       online = undefined
       bar.replaceChildren()
     }
-    app.innerHTML = roomScreen(roomPanel(undefined, 'Комната не найдена. Проверьте ссылку или вернитесь к выбору героев.', false, {}, true))
+    app.innerHTML = roomScreen(roomPanel())
     return
   }
   let data

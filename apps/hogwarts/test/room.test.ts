@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { HeroId } from '../src/game.js'
-import { createHost, isFrame } from '../src/online.js'
+import { isFrame, roomNetwork } from '../src/online.js'
 import { Room } from '../src/room.js'
 import { playerCount } from '../src/rules.js'
 
 const roster: HeroId[] = ['harry', 'ron', 'hermione', 'neville']
+const { createHost } = roomNetwork(token => token)
 
 function received(room: Room, guest: HeroId, animate = false) {
   const frame: unknown = JSON.parse(JSON.stringify(room.frame(guest, animate)))
@@ -13,13 +14,18 @@ function received(room: Room, guest: HeroId, animate = false) {
   return frame
 }
 
-test('Ведущий выбирает любое место, все гости нужны для старта, первым ходит первый выбранный герой', () => {
+test('Для сетевой комнаты нужны известные герои и допустимая сложность', () => {
+  const setup = { team: ['harry', 'ron'], host: 'ron', settings: { difficulty: 0 }, seed: 1 }
+  assert.throws(() => createHost({ ...setup, team: ['other', 'ron'] }))
+  assert.throws(() => createHost({ ...setup, settings: { difficulty: 4 } }))
+  assert.throws(() => createHost({ ...setup, team: ['ron'] }))
+})
+
+test('Ведущий выбирает любое место, все гости нужны для старта, первым ходит герой с первого места', () => {
   for (let count = playerCount.min; count <= playerCount.max; count++) {
     const team = roster.slice(0, count)
     const room = new Room(team, 3, 'ron', 0)
-    const { seats } = createHost(room)
-    assert.deepEqual(seats.map(s => s.seat), team.filter(id => id !== 'ron'))
-    assert.equal(new Set(seats.map(s => s.token)).size, count - 1)
+    assert.doesNotThrow(() => createHost({ team, host: 'ron', settings: { difficulty: 3 }, seed: 0 }))
     assert.ok(!room.start())
     for (const guest of room.guests) room.setPresent(guest, true)
     const lobby = received(room, 'harry')
