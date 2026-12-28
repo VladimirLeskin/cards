@@ -1,5 +1,6 @@
 @import './table.css';
 @import './lesson.css';
+@import './room.css';
 
 /* The control sits inside the hero's frame but is a separate button. */
 .candidate { --switch: 33px; --inset: 7px }

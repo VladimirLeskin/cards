@@ -4,6 +4,7 @@ import { pawn, tileArt } from './art.js'
 import { colors, heroes, kinds, plans, reactions, symbols, tiles, type Color, type Tile } from './catalog.js'
 import { markers, planPoints, tileAt } from './geometry.js'
 import { activeEffects } from './feedback.js'
+import { playerCount, validPlayerCount } from './rules.js'
 import type { View } from './game.js'
 
 export const short = (id: string) => id === 'bloom' ? 'Блум' : heroes[id]!.name
@@ -17,28 +18,32 @@ export const button = (action: string, text: string, cls = '', image?: Icon) =>
 export const tool = (action: string, title: string, image: Icon) =>
   `<button data-ui="${action}" class="tool" aria-label="${title}" title="${title}">${icon(image)}</button>`
 export const cmd = (id: string, label: string, cls = 'btn') => `<button data-move="${id}" class="${cls}">${label}</button>`
-export function topbar(playing: boolean, open: boolean, training = false) {
+export function topbar(playing: boolean, open: boolean, training = false, online = false) {
   return `<div class="brand">${icon('stack')} DECKFORGE</div><span class="edition">Настольная версия</span>
-    <nav>${playing && open && !training ? tool('log', 'Журнал партии', 'history') + tool('hide', 'Скрыть руку', 'cards') : ''}
-      ${button('help', '<span>Правила</span>', 'help', 'book')}
-      ${training ? button('leave-lesson', 'Выйти', 'btn leave', 'close') : playing ? tool('restart', 'Новая партия', 'restart') : ''}</nav>`
+    <nav>${playing && open && !training ? tool('log', 'Журнал партии', 'history') : ''}
+      ${playing && open && !training && !online ? tool('hide', 'Скрыть руку', 'cards') : ''}
+      ${!online && !playing ? button('lesson', 'Обучение', 'btn lobby-lesson') : ''}
+      <button data-ui="help" class="help" aria-label="Правила">${icon('book')}<span>Правила</span></button>
+      ${online ? button('room', 'Комната', 'btn room-nav', 'users') :
+        training ? button('leave-lesson', 'Выйти', 'btn leave', 'close') : playing ? tool('restart', 'Новая партия', 'restart') : ''}</nav>`
 }
 
 const statsLine = ({ move, dice, range }: { move: number; dice: number; range: number }) =>
   `<div class="statline"><span>Движение <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>`
 
 export function lobby(ids: string[], advanced: boolean, bots: ReadonlySet<string> = new Set()) {
-  const blocked = ids.length < 2 ? 'Нужно хотя бы два героя' :
+  const { min, max } = playerCount
+  const blocked = !validPlayerCount(ids.length) ? `Выберите от ${min} до ${max} героев` :
     ids.every(id => bots.has(id)) ? 'Нужен хотя бы один человек' : ''
   return `<section class="lobby">
     <div class="cover">
       <div class="illustration">${scene()}</div>
       <h1>${titleArt}</h1>
       <div class="tagline"><p>Стройте аттракционы, боритесь с болезнями и успейте выбраться из Рубена.</p>
-      <div class="facts"><span>${icon('users')} 2–4 героя</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
+      <div class="facts"><span>${icon('users')} от ${min} до ${max} героев</span><i></i><span>30–45 минут</span><i></i><span>18+</span></div></div>
     </div>
     <div class="setup">
-      <div class="setup-heading"><h2>Выберите героев</h2><b>${ids.length} / 4</b></div>
+      <div class="setup-heading"><h2>Выберите героев</h2><b>${ids.length} / ${max}</b></div>
       <p class="note">Выберите, кто играет за каждого героя.</p>
       <div class="roster">${Object.values(heroes).map(h => {
         const seat = ids.indexOf(h.id), chosen = seat !== -1, bot = bots.has(h.id)
@@ -60,7 +65,7 @@ export function lobby(ids: string[], advanced: boolean, bots: ReadonlySet<string
       <p class="mode-note">${advanced ? 'Секретные планы дают по 2 очка за каждый собранный узор.' : 'Побег из парка приносит 3 дополнительных очка.'}</p>
       <div class="launch">
       <button class="primary start" data-ui="start" ${blocked ? 'disabled' : ''}>${blocked || 'Начать партию ' + icon('arrow')}</button>
-      ${button('lesson', 'Обучение', 'learn', 'book')}</div>
+      ${button('online', 'По сети', 'learn', 'users')}</div>
       ${button('about', '✳ Авторские дополнения к правилам 1.1', 'about')}
     </div></section>`
 }
@@ -127,7 +132,7 @@ export function tileInfo(t: Tile, v?: View, cell?: string) {
 }
 export const cellTitle = (v: View, c: string) => tileAt(v.board, c)?.name ?? 'Свободная клетка'
 export const prize = (r: {points:number;draw:number}) => `${r.points} ПО${r.draw ? ' и добор ' + r.draw : ''}`
-export function finished(v: View, training?: { text: string; resume: boolean }) {
+export function finished(v: View, training?: { text: string; resume: boolean }, online = false) {
   const r = v.result!
   const reason = { tiles: 'Квадраты закончились. Рубен выжил!', escaped: 'Все герои выбрались из парка.',
     heart: 'Два последних круга закончились. Сердце Рубена остановилось.', secondHeart: 'Второй инфаркт. Сердце Рубена остановилось.' }
@@ -142,17 +147,22 @@ export function finished(v: View, training?: { text: string; resume: boolean }) 
     ${r.scores.map(s => `<small>${short(v.players[s.seat]!.hero)} · на поле ${s.markers}, в руке ${s.hand}</small>`).join('')}
     ${training ? button('leave-lesson', training.resume ? 'Вернуться к партии' : 'Выбрать героев', 'primary', 'check') +
       button('lesson', 'Пройти ещё раз', 'btn', 'restart') :
-      button('restart', 'Новая партия', 'primary', 'restart') + button('close', 'Посмотреть парк', 'btn')}</div>`
+      (online ? button('room', 'Комната', 'primary', 'users') : button('restart', 'Новая партия', 'primary', 'restart')) +
+      button('close', 'Посмотреть парк', 'btn')}</div>`
 }
 
 export const about = `<p>В основе игры — русские правила «Рик и Морти. Анатомический парк» версии 1.1. Авторы настольной игры — Мэтт Гира и Кори Джонс. Это неофициальная адаптация для Deckforge.</p>
   <p>В буклете приведены лишь примеры карт. Знаком ✳ отмечены добавленные или частично придуманные квадраты, характеристики героев, реакции и планы. Их состав, частота и баланс могут отличаться от коробочного издания. Иллюстрации нарисованы для этой игры.</p>
-  <p>Участники видят свои руки по очереди. Сохранение на устройстве включает все закрытые данные и рассчитано на игру в доверенной компании.</p>`
+  <p>При игре за одним экраном участники видят свои руки по очереди. В сетевой игре каждый видит свою руку на своём устройстве. Полная партия хранится у ведущего, поэтому играйте с теми, кому доверяете.</p>`
 
 export const help = `<p>Наберите больше всех победных очков (ПО). Застраивайте парк, ставьте маркеры контроля и охотьтесь на болезни. В конце сравниваются и очки за контроль.</p>
+  <h3>Игра по сети</h3>
+  <p>Выберите число мест и назначьте героев компьютера. Оставьте хотя бы два места для людей. Нажмите «По сети», выберите своего героя и отправьте друзьям общую ссылку. Гости сами выберут героев. Начните партию, когда все будут готовы.</p>
+  <p>Гость занимает первое свободное место за столом. До старта можно сменить героя, сохранив своё место. После старта выбор закрепится за игроком. Первый ход определяется броском.</p>
+  <p>Оставьте вкладку открытой до конца партии. При обрыве связи вернитесь в ту же вкладку. Если вышли из комнаты после старта, откройте общую ссылку в этой же вкладке. Ведущий может скопировать её повторно в разделе «Комната».</p>
   <h3>Игра с компьютером</h3>
   <p>Под именем выбранного героя нажмите «Человек», чтобы передать его компьютеру. Оставьте себе хотя бы одного героя. Если играете в одиночку, ваша рука открывается автоматически.</p>
-  <p>Компьютер видит только свои карты и общее поле. Задания на изображение реакции ему засчитываются автоматически. Во время его хода можно включить паузу или ускорить игру в четыре раза.</p>
+  <p>Компьютер видит только свои карты и общее поле. Задания на изображение реакции ему засчитываются автоматически. При игре за одним экраном во время его хода можно включить паузу или ускорить игру в четыре раза.</p>
   <h3>Как сделать ход</h3>
   <ol><li>Сбросьте с руки по квадрату за каждую болезнь на вашей клетке.</li>
   <li>Перейдите по соседним квадратам, останьтесь на месте, передвиньте болезни или сдвиньте квадрат. После сдвига откройте реакцию организма.</li>

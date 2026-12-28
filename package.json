@@ -4,13 +4,13 @@
   "type": "module",
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test -w @deckforge/engine && npm test -w @deckforge/drunkard && npm test -w @deckforge/hogwarts && npm test -w @deckforge/anatomy-board",
+    "test": "node --test scripts/publish-pages.test.mjs && npm run typecheck && npm test -w @deckforge/engine && npm test -w @deckforge/multiplayer && npm test -w @deckforge/drunkard && npm test -w @deckforge/hogwarts && npm test -w @deckforge/anatomy-board",
     "typecheck": "tsc --noEmit --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --target es2022 --module nodenext docs/examples/public-api.ts",
     "build": "npm run build:pages",
     "build:drunkard": "npm run build -w @deckforge/engine && npm run build -w @deckforge/drunkard",
-    "build:hogwarts": "npm run build -w @deckforge/engine && npm run build -w @deckforge/hogwarts",
-    "build:anatomy-board": "npm run build -w @deckforge/engine && npm run build -w @deckforge/anatomy-board",
-    "build:pages": "npm run build:drunkard && npm run build -w @deckforge/hogwarts && npm run build -w @deckforge/anatomy-board && node scripts/build-pages.mjs"
+    "build:hogwarts": "npm run build -w @deckforge/engine && npm run build -w @deckforge/multiplayer && npm run build -w @deckforge/hogwarts",
+    "build:anatomy-board": "npm run build -w @deckforge/engine && npm run build -w @deckforge/multiplayer && npm run build -w @deckforge/anatomy-board",
+    "build:pages": "npm run build:drunkard && npm run build -w @deckforge/multiplayer && npm run build -w @deckforge/hogwarts && npm run build -w @deckforge/anatomy-board && node scripts/build-pages.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"

@@ -10,7 +10,7 @@ import {
   type Effect, type Event, type ParkState, type S, type Seat, type Step,
 } from './model.js'
 import { begin, build, close, kill, shift, take } from './operations.js'
-import { finalPrompt, result, type Choice, type Task } from './rules.js'
+import { finalPrompt, playerCount, result, type Choice, type Task } from './rules.js'
 import { publicTable } from './view.js'
 
 function setup({ seats, nextCardId, shuffle }: SetupContext<ParkState>, advanced: boolean): Initial<ParkState> {
@@ -162,7 +162,7 @@ function valid(s: S, advanced: boolean) {
 export function game(advanced: boolean) {
   if (typeof advanced !== 'boolean') throw new GameError('invalidOptions', ['advanced'])
   return new Game<ParkState>({
-    name: 'Анатомический парк', playerCount: { min: 2, max: 4 },
+    name: 'Анатомический парк', playerCount,
     resources: { points: { id: 'points', name: 'Победные очки' } }, cards: definitions(),
     phases: {
       initiative: { id: 'initiative', name: 'Первый ход' }, move: { id: 'move', name: 'Перемещение' },

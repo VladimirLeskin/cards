@@ -32,13 +32,18 @@ function fly({copy,rect}:NonNullable<ReturnType<typeof capture>>,target:HTMLElem
   },()=>copy.remove())
 }
 
-export function animate(a:View,b:View,m:Move,source:ReturnType<typeof capture>) {
+export function previewFlight(source:ReturnType<typeof capture>, selector:string) {
+  const target=find(selector)
+  if(source&&target) fly(source,target)
+}
+
+export function animate(a:View,b:View,m:Move,source:ReturnType<typeof capture>, events:View['history']=b.history.slice(a.history.length)) {
   if(still.matches || typeof Element.prototype.animate!=='function') return
   const active=b.players[b.active]!.id
   const highlights=new Set<string>()
   let target:HTMLElement|null=null, drawn=0
   // The hand can lose a card and draw another in the same command.
-  for(const event of b.history.slice(a.history.length)) {
+  for(const event of events) {
     if(event.kind==='resourceChanged') {
       const i=b.players.findIndex(p=>p.id===event.playerId)
       highlights.add(`[data-player="${i}"] [data-value="${event.resourceId}"]`)

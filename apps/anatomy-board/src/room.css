@@ -1,0 +1,83 @@
+.room-nav,.lobby-lesson { color:var(--ice) }
+.pending-move .waiting { align-items:flex-start }
+.pending-move .waiting::before { margin-top:.4em; box-shadow:0 0 0 4px #6de7dc1c }
+.pending-move .waiting small { display:block; font-size:.88em; margin-top:3px }
+.pending-move .pending-back {
+  display:grid; place-items:center; background:#183753; border:2px solid var(--ice);
+  padding:6px; box-shadow:0 3px 0 #305974,0 6px 0 #071224
+}
+.pending-move .card { cursor:default; transform:none }
+.room-screen {
+  min-height:calc(100svh - var(--bar)); display:grid; place-items:center;
+  padding:12px var(--gutter) clamp(28px,6svh,85px)
+}
+.room-screen .setup { width:min(580px,100%); min-width:0 }
+.room-screen h1 { font-size:clamp(23px,3vw,30px); display:flex; align-items:center; gap:12px; margin-bottom:18px }
+.room-screen h1 .icon { color:var(--ice) }
+.room-setup,.room-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; line-height:1.45 }
+.room-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.room-picks .pick { flex-direction:row; gap:8px; padding:10px; color:var(--tint) }
+.room-picks .avatar { width:52px }
+.room-picks .icon { margin-left:auto }
+.room-mode { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; font-size:14px; color:var(--ice) }
+.room-mode span { color:var(--lime); font-weight:700 }
+.room-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.room-choices .pick { gap:3px; padding:10px 0 }
+.room-choices .avatar { width:clamp(54px,9vh,84px) }
+.room-choices .pick b { color:var(--tint) }
+.room-choices .pick>span:last-child { color:var(--muted); font-size:13px }
+.room-choices .pick:disabled { opacity:1; transform:none }
+.room-choices .pick.taken { filter:grayscale(1); opacity:.72; border-color:var(--line) }
+.room-choices .pick[aria-pressed=true] {
+  border-color:var(--lime); background:linear-gradient(150deg,#32493e,#12293b)
+}
+.room-choices .pick[aria-pressed=true]>span:last-child { color:var(--lime) }
+.room-seats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.room-seat {
+  display:flex; align-items:center; gap:8px; padding:9px; background:#101f33;
+  border-radius:14px; border-left:3px solid var(--tint)
+}
+.room-seat.vacant { color:var(--muted); font-size:14px; border:1px dashed #5e758c }
+.room-number { color:var(--muted); font-size:14px; font-weight:800; font-variant-numeric:tabular-nums }
+.room-seat .avatar { width:40px }
+.room-seat strong { color:var(--tint) }
+.room-role { display:flex; gap:5px; align-items:center; font-size:14px; color:var(--gold) }
+.room-role.ready { color:var(--muted) }
+.room-share { display:grid; gap:10px; text-align:center }
+.room-share .btn { color:var(--ice); border-color:#417a83 }
+.room-screen .room-links summary { cursor:pointer; font-weight:700; color:var(--ice) }
+.room-links,.room-leave { font-size:14px }
+.room-links input {
+  width:100%; min-width:0; margin-top:8px; border-radius:8px; border:1px solid var(--line); background:var(--ink);
+  color:var(--paper); padding:10px; user-select:all; font-size:16px
+}
+.room-leave { color:var(--muted); justify-self:center; min-height:34px }
+.room-leave:hover { color:var(--paper) }
+@media(max-width:680px) {
+  #bar:has(.room-nav,.lobby-lesson) .edition { display:none }
+}
+@media(max-width:560px) {
+  .room-nav,.lobby-lesson { min-height:35px; padding:7px 10px; font-size:13px }
+  .room-screen .setup { padding:18px 14px }
+  .room-setup,.room-panel { gap:13px; font-size:15px }
+  .room-choices { gap:6px }
+  .room-choices .pick { padding:15px 0 8px; border-radius:12px }
+  .room-choices .avatar { width:clamp(40px,14vw,65px) }
+  .room-choices .pick b { font-size:clamp(11px,3.2vw,15px) }
+  .room-choices .pick>span:last-child { font-size:clamp(11px,3vw,13px) }
+  .room-seats { grid-template-columns:1fr; gap:5px }
+  .room-seat { gap:7px; padding:8px }
+  .room-seat .avatar,.room-picks .avatar { width:38px }
+  .room-role { font-size:12px }
+  .room-mode { font-size:13px }
+  .room-picks .pick { padding:8px 4px; justify-content:center }
+  .room-picks .icon { display:none }
+}
+@media(max-width:385px) {
+  #bar:has(.room-nav) { gap:6px }
+  .room-nav .icon { display:none }
+  .room-picks .pick { flex-direction:column; gap:4px }
+  .room-seat .avatar { width:32px }
+  .room-seat { gap:6px; padding:6px }
+  .room-choices .candidate .tool { width:26px; min-height:26px; font-size:13px }
+}

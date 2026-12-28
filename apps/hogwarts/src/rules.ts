@@ -10,6 +10,8 @@ import {
 } from './model.js'
 import { table } from './table.js'
 
+export const playerCount = Object.freeze({ min: 2, max: 4 })
+
 const begin = (turn: number, name: string) => note('Ход ' + turn + ' · ' + name)
 
 function setup({ seats, nextCardId, shuffle }: SetupContext<State>, difficulty: number): Initial<State> {
@@ -143,7 +145,7 @@ function validPosition(s: S) {
 export function game(difficulty = 0) {
   if (!difficultyLevel(difficulty)) throw new GameError('invalidOptions', ['difficulty'])
   return new Game<State>({
-    name: 'Битва за Хогвартс', playerCount: { min: 2, max: 4 },
+    name: 'Битва за Хогвартс', playerCount,
     resources: {
       health: { id: 'health', name: 'Здоровье' }, attack: { id: 'attack', name: 'Атака' },
       seals: { id: 'seals', name: 'Печати' },

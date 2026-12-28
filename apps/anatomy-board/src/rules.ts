@@ -4,6 +4,9 @@ import {
   placements, planPoints, reachable, routes, tileAt, type Board, type Cell,
 } from './geometry.js'
 
+export const playerCount = Object.freeze({ min: 2, max: 4 })
+export const validPlayerCount = (count: number) => count >= playerCount.min && count <= playerCount.max
+
 export type Player = { hero: string; pos: Cell | null; hand: string[]; points: number; plan?: string }
 export type Move = {
   id: string; kind: string; label: string

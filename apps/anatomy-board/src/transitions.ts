@@ -5,6 +5,7 @@ import type { View } from './game.js'
 
 type Move = Omit<View['moves'][number], 'action'>
 export type Anchor = 'deck' | 'discard' | 'reactions' | 'reaction' | 'map' | 'cards' | 'warning'
+  | `back:${number}`
   | `${'cell' | 'bug' | 'marker' | 'tile' | 'piece'}:${string}` | `${'seat' | 'score'}:${number}`
 type Sprite = 'square' | 'back' | 'station' | 'shift' | 'wash' | 'hero' | 'bug' | 'hit' | 'marker'
   | 'reaction' | 'effect' | 'points' | 'shot' | 'reveal'
@@ -16,6 +17,17 @@ export type Flight = {
 const cell = (pos: string): Anchor => `cell:${pos}`
 const square = (id: string): Anchor => `tile:${id}`
 const seat = (i: number): Anchor => `seat:${i}`
+
+// Use the same hand-to-table animation before and after the host's decision.
+export function placeTile(id: string, pos: string, focus?: string): Flight[] {
+  const plan: Flight[] = [{ sprite: 'square', id, from: square(id), to: cell(pos), at: 0, duration: 480, reveal: true }]
+  if (focus) plan.push({ sprite: 'square', id: focus, from: square(focus), to: 'discard', at: 170, duration: 470 })
+  return plan
+}
+
+export function putAway(id: string, to: 'deck' | 'discard'): Flight {
+  return { sprite: 'square', id, from: square(id), to, at: 0, duration: 510 }
+}
 
 // Computer hands have no clickable card anchors. Only building or explicitly
 // revealing a square makes its face public.
@@ -47,12 +59,11 @@ export function flights(a: View, m: Move, b: View): Flight[] {
   }
   if (changes.built) {
     origin = cell(changes.built.cell)
-    fly('square', changes.built.tile, square(changes.built.tile), origin, 0, 480, true)
-    if (m.focus && changes.destination === 'discard') fly('square', m.focus, square(m.focus), 'discard', 170, 470)
+    out.push(...placeTile(changes.built.tile, changes.built.cell, changes.destination === 'discard' ? m.focus : undefined))
     impact = 410
   } else if (m.kind === 'discard' || m.kind === 'return') {
     const to = changes.destination
-    if (to === 'deck' || to === 'discard') fly('square', m.tile!, square(m.tile!), to, 0, 510)
+    if (to) out.push(putAway(m.tile!, to))
   } else if (m.kind === 'passTile' && a.transferTo !== undefined) {
     fly('back', '', square(m.tile!), seat(a.transferTo), 0, 520)
   } else if (m.kind === 'reveal') {
