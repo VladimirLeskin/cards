@@ -10,7 +10,11 @@ import { animateMove, measure } from './motion.js'
 import { flights, spectatorFlights } from './transitions.js'
 import { coach, highlight, lessonAt, type Practice } from './coach.js'
 import { lessonMove, lessonSummary } from './tutorial.js'
-import { table, targets, type Notice, type Selection } from './table.js'
+import { onlineCanAct, table, targets, type Notice, type Selection } from './table.js'
+import { createHost, Online, restoreHost } from './online.js'
+import { readInvite } from './invites.js'
+import { Room, type RoomFrame } from './room.js'
+import { roomPanel, roomScreen, roomSetup } from './room-ui.js'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const bar = document.querySelector<HTMLElement>('#bar')!
@@ -27,6 +31,7 @@ let team = ['rick', 'morty'], advanced = false, hidden = true
 let bots = new Set<string>(), fast = false, paused = false
 let botTimer: number | undefined
 let match: BoardMatch | undefined, state: View | undefined, selected: Selection = {}
+let online: Online | undefined
 let timer = 0
 
 function say(text: string) {
@@ -45,7 +50,7 @@ let practice: Practice | undefined
 let notice: Notice | undefined
 let playing: ReturnType<typeof animateMove> | undefined
 function isComputer(v = state) {
-  return !practice && !!v && computerTurn(v, bots)
+  return !practice && !online && !!v && computerTurn(v, bots)
 }
 
 function scheduleBot() {
@@ -71,13 +76,13 @@ reduced.addEventListener('change', () => {
 
 function showResult() {
   if (state?.result) panel(practice ? 'Обучение завершено' : 'Итоги партии',
-    finished(state, practice ? { text: lessonSummary.text, resume: !!practice.original } : undefined))
+    finished(state, practice ? { text: lessonSummary.text, resume: !!practice.original } : undefined, !!online))
 }
 function rulesPanel() {
   panel('Как играть', `<div class="options">
-    ${!practice ? button('lesson', 'Пройти обучение', 'btn', 'book') : ''}
+    ${!practice && !online ? button('lesson', 'Пройти обучение', 'btn', 'book') : ''}
     <button class="btn" data-ui="motion" aria-pressed="${motion}">Анимации ${motion ? 'включены' : 'выключены'}</button>
-    </div>${!practice && state ? '<small>Обучение проходит отдельно. Ваша партия сохранится.</small>' : ''}
+    </div>${!practice && !online && state ? '<small>Обучение проходит отдельно. Ваша партия сохранится.</small>' : ''}
     <p>В «Стопке» лежат квадраты для добора. «Сброс» пополняется при сбросе с руки и розыгрыше фокус-групп. Морти возвращает лишний квадрат под стопку. Реакции организма берутся из отдельной колоды.</p>
     ${help}`)
 }
@@ -106,21 +111,92 @@ function draw(resolution?: View) {
   const scroll = app.querySelector('.cards')?.scrollLeft ?? 0
   const tip = practice && v && !v.result && !resolution ? coach(v, practice.index, selected) : undefined
   bar.innerHTML = resolution ? `<div class="brand">DECKFORGE</div><nav>${button('skip-animation','Пропустить','btn','arrow')}</nav>` :
-    topbar(!!v, !!v && !hidden && !isComputer(v), !!practice)
+    topbar(!!v, !!v && !hidden && !isComputer(v), !!practice, !!online)
   app.inert = !!resolution
   // Hold the previous viewport during a flight, even when the controls below
   // the board collapse. A new track may extend beyond these bounds.
   const previous = resolution && app.querySelector<HTMLElement>('.map')
   const display = { ...(!practice ? { bots, fast, paused } : {}),
+    ...(online ? { online: online.display } : {}),
     ...(tip ? { coach: tip.html } : {}), ...(notice ? { notice } : {}),
     ...(previous ? { bounds: previous.dataset.bounds!.split(' '), height: previous.offsetHeight } : {}) }
   // On reload there is no public notice. Never use private log entries as a handoff recap.
-  app.innerHTML = v ? (hidden ? passScreen({ ...v, log: [] }, notice) : table(v, selected, display)) : lobby(team, advanced, bots)
+  app.innerHTML = v ? (hidden ? passScreen({ ...v, log: [] }, notice) : table(v, selected, display)) :
+    online ? roomScreen(roomContent()) : lobby(team, advanced, bots)
   const box = app.querySelector('.map')
   if (box) { observer.observe(box); fit() }
   const hand = app.querySelector('.cards')
   if (hand) hand.scrollLeft = scroll
   if (tip) highlight(app, tip)
+}
+
+function roomContent() {
+  const session = online!
+  return roomPanel(session.frame?.status, session.info, session.hosting, session.invites, session.closed)
+}
+
+function enterRoom(source: ReturnType<typeof createHost> | string) {
+  dialog.close()
+  hidden = false
+  online = new Online(source, refreshRoom, say)
+  refreshRoom(online.frame)
+  online.connect()
+}
+
+function refreshRoom(frame?: RoomFrame) {
+  const session = online!
+  const previous = state
+  playing?.stop()
+  playing = undefined
+  if (frame) {
+    state = frame.view
+    bots = new Set(frame.status.bots)
+    if (frame.notice) notice = frame.notice
+  }
+  selected = {}
+  const started = !previous && !!state
+  if (started || session.closed || dialog.querySelector('[data-move]')) dialog.close()
+  if (started) window.scrollTo(0, 0)
+  if ((dialog.open && dialog.querySelector('.room-panel')) || (session.closed && state))
+    panel('Сетевая комната', roomContent())
+  const finish = () => {
+    draw()
+    if (!previous?.result && state?.result) showResult()
+  }
+  if (!previous || !state || !frame?.flights?.length || !notice || dialog.open || !motion ||
+    document.hidden || !Element.prototype.animate) return finish()
+  // A newer position can arrive before a flight ends. Only the current
+  // animation may restore the controls, and it never submits a command.
+  const before = measure(app)
+  draw({ ...state, active: previous.active, moves: [], prompt: '', result: null })
+  const effect = playing = animateMove(app, before, frame.flights, notice, 1)
+  void effect.done.then(() => {
+    if (playing !== effect) return
+    playing = undefined
+    finish()
+  })
+}
+
+async function copyLink(hero: string) {
+  const url = online?.invites[hero]
+  if (!url) return
+  try {
+    await navigator.clipboard.writeText(url)
+    say('Ссылка для героя ' + short(hero) + ' скопирована')
+  } catch {
+    const root = dialog.open ? dialog : app
+    root.querySelector('details')?.setAttribute('open', '')
+    const input = [...root.querySelectorAll('input')].find(field => field.value === url)
+    input?.focus()
+    input?.select()
+    say('Скопируйте выделенную ссылку')
+  }
+}
+
+async function leaveRoom() {
+  await online?.leave()
+  history.replaceState(null, '', location.pathname + location.search)
+  location.reload()
 }
 
 function save() {
@@ -164,6 +240,13 @@ function leaveLesson() {
 }
 
 async function submit(id?: string) {
+  if (online) {
+    if (id && state && !playing && onlineCanAct(state, online.display)) {
+      dialog.close()
+      online.play(id)
+    }
+    return
+  }
   if (!state || !match || hidden || playing) return
   const computer = isComputer()
   if (computer !== (id === undefined)) return
@@ -215,6 +298,7 @@ document.addEventListener('visibilitychange', () => {
 })
 function chooseTile(id: string) {
   const v = state!, t = tiles[id]!
+  if (online && !onlineCanAct(v, online.display)) return panel(t.name, tileInfo(t))
   const options = v.moves.filter(m => m.kind !== 'build' && m.tile === id)
   if (options.length) {
     const words: Record<string,string> = { reveal: 'Показать · +1 ПО', passTile: 'Передать соседу', return: 'Под стопку', discard: 'Сбросить' }
@@ -238,6 +322,10 @@ function chooseTile(id: string) {
 }
 function chooseCell(key: string) {
   const v = state!, here = tileAt(v.board, key)
+  if (online && !onlineCanAct(v, online.display)) {
+    if (here) panel(here.name, tileInfo(here, v, key))
+    return
+  }
   if ((selected.shifting || v.moves.some(m => m.kind === 'slide')) && v.moves.some(m => m.from === key)) {
     if (selected.from === key) delete selected.from
     else selected.from = key
@@ -253,9 +341,31 @@ function controls(ui: string) {
   const v = state
   if (ui.startsWith('hero/')) {
     const h = ui.slice(5)
-    return panel(heroes[h]!.name, heroInfo(h, practice && v ? { ...v, moves: [] } : v))
+    return panel(heroes[h]!.name, heroInfo(h, v && (practice || online && !onlineCanAct(v, online.display)) ?
+      { ...v, moves: [] } : v))
   }
+  if (ui.startsWith('host/') && !online && !match) {
+    const hero = ui.slice(5)
+    const room = new Room(team, bots, advanced, hero, crypto.getRandomValues(new Uint32Array(1))[0]!)
+    history.replaceState(null, '', '#host')
+    return enterRoom(createHost(room))
+  }
+  if (ui.startsWith('copy/') && online) return copyLink(ui.slice(5))
   switch (ui) {
+    case 'online':
+      if (team.length - bots.size < 2) return say('Выберите хотя бы двух героев под управлением людей.')
+      if (location.protocol === 'file:' || !window.isSecureContext)
+        return panel('Игра по сети', '<p>Для приглашения по ссылке откройте онлайн-версию игры по HTTPS.</p>')
+      return panel('Кем будете играть?', roomSetup(team, bots, advanced))
+    case 'room': return panel('Сетевая комната', roomContent())
+    case 'room-start': return online?.start()
+    case 'room-retry': return location.reload()
+    case 'room-leave':
+      if (online?.hosting && !state?.result) return panel('Закрыть комнату?',
+        '<p>Партия завершится для всех, а ссылки перестанут действовать.</p>' +
+        button('room-confirm','Закрыть комнату','primary wide') + button('close', 'Отмена', 'btn wide'))
+      return leaveRoom()
+    case 'room-confirm': return leaveRoom()
     case 'help': return rulesPanel()
     case 'motion':
       setMotion(!motion)
@@ -321,7 +431,11 @@ function controls(ui: string) {
         }).join('') || '<p>Болезней нет.</p>'}
         <h3>Временные эффекты</h3>${current.effects.map(e => `<p>${short(current.players[e.seat]!.hero)} · ${reactions[e.id]!.name}${variant(reactions[e.id]!.variant)}<br>${reactions[e.id]!.text}</p>`).join('') || '<p>Активных эффектов нет.</p>'}`)
     }
-    case 'plan': return panel('Секретный план', planInfo(v!, v!.players[v!.active]!.plan!))
+    case 'plan': {
+      const plan = v?.players.find(p => p.id === v.viewerId)?.plan
+      if (v && plan) panel('Секретный план', planInfo(v, plan))
+      return
+    }
     case 'shift': selected = { shifting: true }; break
     case 'cancel': selected = {}; break
     case 'result': return showResult()
@@ -358,6 +472,7 @@ document.addEventListener('click', e => {
   if (playing && el.dataset.ui !== 'skip-animation') return
   const { ui, hero, mode, move, tile, cell, bot } = el.dataset
   if (ui) return controls(ui)
+  if (online?.display.sending) return
   if (bot && !match && team.includes(bot)) {
     if (bots.has(bot)) bots.delete(bot)
     else bots.add(bot)
@@ -381,6 +496,18 @@ document.addEventListener('keydown', e => {
   else controls('cancel')
 })
 function load() {
+  if (location.hash === '#host' || location.hash.startsWith('#join=')) {
+    try {
+      const source = location.hash === '#host' ? restoreHost() : readInvite(location.hash)
+      if (source) return enterRoom(source)
+    } catch {
+      online?.dispose()
+      online = undefined
+      bar.replaceChildren()
+    }
+    app.innerHTML = roomScreen(roomPanel(undefined, 'Комната не найдена. Проверьте ссылку или вернитесь к выбору героев.', false, {}, true))
+    return
+  }
   let data
   try { data = localStorage.getItem(key) } catch { say('В этом браузере автосохранение недоступно.') }
   if (data) {
@@ -393,4 +520,7 @@ function load() {
   }
   draw()
 }
+window.addEventListener('pagehide', () => online?.dispose())
+window.addEventListener('pageshow', event => { if (event.persisted && online) location.reload() })
+window.addEventListener('hashchange', () => location.reload())
 load()

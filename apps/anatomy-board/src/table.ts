@@ -8,8 +8,14 @@ import { computerTurn } from './participants.js'
 import { avatar, button, cellTitle, cmd, face, picture, prize, short, tint, tool, variant } from './screens.js'
 
 export type Notice = ReturnType<typeof feedback>
+export type OnlineDisplay = { host: boolean; connected: boolean; sending: boolean }
+
+export function onlineCanAct(v: View, online: OnlineDisplay) {
+  return online.connected && !online.sending && !v.result && v.players[v.active]?.id === v.viewerId
+}
+
 type Display = {
-  coach?: string; notice?: Notice; bounds?: string[]; height?: number
+  coach?: string; notice?: Notice; bounds?: string[]; height?: number; online?: OnlineDisplay
   bots?: ReadonlySet<string>; fast?: boolean; paused?: boolean
 }
 export type Selection = { tile?: string; focus?: string; shifting?: boolean; from?: string }
@@ -20,7 +26,7 @@ export function targets(v: View, s: Selection) {
     (m.kind === 'build' ? m.tile === s.tile && m.focus === s.focus : !s.tile && !s.focus))
 }
 
-function players(v: View, bots?: ReadonlySet<string>) {
+function players(v: View, { bots, online }: Display) {
   return `<div class="players">${v.players.map((p, i) => {
     const effects = activeEffects(v, i)
     const bot = bots?.has(p.hero)
@@ -29,17 +35,18 @@ function players(v: View, bots?: ReadonlySet<string>) {
       <span><b>${short(p.hero)}</b><small>${p.pos === null ? 'Вышел' :
         icon('cards') + ' ' + p.count + ' ' + icon('token') + ' ' + (5 - markers(v.board, i).length)}</small></span>
       ${effects.length ? `<span class="affected" title="${effects.map(e => reactions[e.id]!.name).join(', ')}">${icon('bolt')}</span>` : ''}
+      ${online && p.id === v.viewerId ? '<span class="my-seat">Вы</span>' : ''}
       <strong data-score="${i}">${p.points}<small> ПО</small></strong></button>`
   }).join('')}</div>`
 }
 
 const pos = (key: string) => key.split(',').map(Number) as [number, number]
-function map(v: View, s: Selection, bounds?: string[]) {
+function map(v: View, s: Selection, bounds?: string[], waiting = false) {
   const who = v.players[v.active]!, choices = targets(v, s)
   const src = sliding(v, s) && !s.from
   const allowed = new Set(src ? v.moves.flatMap(m => m.from ? [m.from] : []) : choices.map(m => m.cell!))
   const active = s.tile && tiles[s.tile]
-  const open = !bounds && !v.result && who.pos && !s.from && !src && !allowed.size && ['action','move'].includes(v.phase)
+  const open = !waiting && !bounds && !v.result && who.pos && !s.from && !src && !allowed.size && ['action','move'].includes(v.phase)
     ? neighbors(who.pos).filter(c => !v.board[c]) : []
   const cells = [...new Set([...Object.keys(v.board), ...allowed, ...open])]
   const coords = [...cells, ...(bounds ?? [])].map(pos)
@@ -71,8 +78,8 @@ function map(v: View, s: Selection, bounds?: string[]) {
 }
 
 function hand(v: View, s: Selection) {
-  const who = v.players[v.active]!
-  if (v.result) return ''
+  const who = v.players.find(p => p.id === v.viewerId)
+  if (v.result || !who) return ''
   return `<section class="hand"><div class="hand-head"><h3>Ваша рука <small>${who.hand.length} / 5</small></h3>
     ${who.plan ? button('plan', 'Секретный план', 'plan', 'book') : '<small>Базовая игра</small>'}</div>
     <div class="cards">${who.hand.map(id => {
@@ -136,19 +143,29 @@ function humanControls(v: View, s: Selection) {
     </div>`
 }
 
-function sidebar(v: View, s: Selection, display: Display, computer: boolean) {
+function waitingFor(v: View, online: OnlineDisplay, computer: boolean) {
+  const name = short(v.players[v.active]!.hero)
+  const status = !online.connected ? 'Связь прервана. Ждём подключения.' :
+    online.sending ? 'Отправляем ваш ход…' :
+    computer ? 'Играет компьютер · ' + name :
+    (v.phase === 'choice' ? 'Сейчас отвечает ' : 'Сейчас ходит ') + name
+  return `<p class="prompt waiting" role="status">${status}</p>
+    ${online.connected ? '' : button('room', 'Комната', 'btn')}`
+}
+
+function sidebar(v: View, s: Selection, display: Display, computer: boolean, waiting?: OnlineDisplay) {
   const p = v.players[v.active]!, h = heroes[p.hero]!, { move, dice, range } = v.stats
   const event = v.reaction && reactions[v.reaction]
   const roll = v.roll.map(n => `<b class="dice">${'⚀⚁⚂⚃⚄⚅'[n - 1]}</b>`).join('')
   return `<aside>
     ${piles(v)}
     ${display.coach ?? ''}
-    <div class="step"><div class="eyebrow">Ход ${v.turn.number} · ${short(h.id)}</div><h2>${computer && v.phase === 'choice' ? 'Выбор' : stepName[v.phase]}</h2>
+    <div class="step"><div class="eyebrow">Ход ${v.turn.number} · ${short(h.id)}</div><h2>${(computer || waiting) && v.phase === 'choice' ? 'Выбор' : stepName[v.phase]}</h2>
       ${v.result ? button('result', 'Итоги партии', 'primary') :
         `<div class="stats"><span>Шаги <b>${move}</b></span><span>Бой <b>${dice}</b></span><span>Дальность <b>${range}</b></span></div>
         ${event ? `<div class="reaction">${tileArt(event.kind === 'event' ? 'reaction' : event.kind)}
         <strong>${event.name}${variant(event.variant)}</strong></div>` : ''}
-        ${computer ? computerControls(v, display) : humanControls(v, s)}`}
+        ${waiting ? waitingFor(v, waiting, computer) : computer ? computerControls(v, display) : humanControls(v, s)}`}
       </div>
     ${display.notice ? recap(display.notice) : ''}
     <div class="extra">
@@ -156,13 +173,17 @@ function sidebar(v: View, s: Selection, display: Display, computer: boolean) {
         ${avatar(h.id)}<span><b>${short(h.id)}${variant(h.variant)} ${v.usePower ? '' : '· бонус отключён'}</b>${h.text}</span></button>` : ''}
       ${roll ? `<div class="last-roll"><small>Бросок</small>${roll}</div>` : ''}
       ${v.diseases.length + v.effects.length ? button('stock', 'Болезни и эффекты · ' + (v.diseases.length + v.effects.length), 'effects', 'bolt') : ''}
-      ${display.notice || computer ? '' : `<button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1)}</span></button>`}
+      ${!display.online && (display.notice || computer) ? '' : `<button data-ui="log" class="journal">${icon('history')}<span>${v.log.at(-1) ?? 'Журнал партии'}</span></button>`}
     </div></aside>`
 }
 
-export function table(v: View, s: Selection, display: Display = {}) {
+export function table(view: View, selection: Selection, display: Display = {}) {
+  const waiting = display.online && !view.result && !onlineCanAct(view, display.online) ? display.online : undefined
+  // A move may still be selected when the connection drops or the server is replying.
+  const v = waiting ? { ...view, moves: [] } : view
+  const s = waiting ? {} : selection
   const style = display.height ? `style="--board-height:${display.height}px"` : ''
   const computer = !!display.bots && computerTurn(v, display.bots)
   return `<section class="table${computer ? ' computer-turn' : ''}${display.coach ? ' training' : ''}${display.height ? ' resolving' : ''}" ${style}>
-    ${players(v, display.bots)}${map(v,s,display.bounds)}${sidebar(v,s,display,computer)}${computer ? '' : hand(v,s)}</section>`
+    ${players(v, display)}${map(v,s,display.bounds,!!waiting)}${sidebar(v,s,display,computer,waiting)}${computer && !display.online ? '' : hand(v,s)}</section>`
 }
