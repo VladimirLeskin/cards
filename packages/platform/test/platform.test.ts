@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import type { SDK } from 'ysdk'
 import { openPlatform } from '../src/index.js'
 import { invitation } from '../src/yandex.js'
 
-function setup(t: TestContext, payload = '', missing = false) {
+function setup(t: TestContext, payload: string | null = null, missing = false) {
   const calls: string[] = []
   const storage = new Map<string, string>()
   const handlers = new Map<string, () => void>()
   const sdk = {
-    environment: { app: { id: '123' }, i18n: { lang: 'en' }, payload },
+    environment: { app: { id: '123' }, browser: { lang: 'ru' }, i18n: { lang: 'en', tld: 'com' }, payload },
     features: {
       LoadingAPI: { ready: () => calls.push('ready') },
       GameplayAPI: { start: () => calls.push('start'), stop: () => calls.push('stop') },
     },
-    on: (name: string, fn: () => void) => handlers.set(name, fn),
+    on(name, fn) {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    },
     off(name: string, fn: () => void) { assert.equal(handlers.get(name), fn); handlers.delete(name) },
     clipboard: { async writeText(text: string) { calls.push('copy ' + text) } },
+  } satisfies Pick<SDK, 'environment' | 'on' | 'off' | 'clipboard'> & {
+    features: Pick<SDK['features'], 'LoadingAPI' | 'GameplayAPI'>
   }
   const doc = Object.assign(new EventTarget(), {
     hidden: false, documentElement: { lang: '' }, querySelector: () => missing,
@@ -43,12 +49,20 @@ function setup(t: TestContext, payload = '', missing = false) {
       else Reflect.deleteProperty(globalThis, key)
     })
   }
-  const open = () => openPlatform({
-    languages: ['ru'], onInvite: () => assert.fail('Unexpected invitation'),
+  const open = (languages: readonly [string, ...string[]] = ['ru']) => openPlatform({
+    languages, onInvite: () => assert.fail('Unexpected invitation'),
     onRestore: () => calls.push('restore'), warn: () => calls.push('warn'),
   })
   return { calls, handlers, open, doc, storage, sdk, address, history }
 }
+
+test('Обычный запуск без приглашения использует поддерживаемый язык Яндекс Игр', async t => {
+  const { open, doc } = setup(t)
+  const platform = await open(['ru', 'en'])
+  assert.equal(doc.documentElement.lang, 'en')
+  assert.equal(platform.entry, undefined)
+  platform.dispose()
+})
 
 test('Готовность и активная игра передаются только при смене состояния', async t => {
   const { open, calls, handlers, doc } = setup(t)

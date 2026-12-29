@@ -1,13 +1,7 @@
+import type { SDK } from 'ysdk'
 import { type Bridge, type Entry, type Events, previewParent, timed } from './bridge.js'
 
-type SDK = {
-  environment: { app: { id: string }; i18n: { lang: string }; payload?: string }
-  features: { LoadingAPI?: { ready(): void }; GameplayAPI?: { start(): void; stop(): void } }
-  clipboard?: { writeText(text: string): Promise<void> }
-  on(event: string, handler: () => void): void
-  off(event: string, handler: () => void): void
-}
-type Client = Window & { YaGames?: { init(): Promise<SDK> } }
+type Client = Window & { YaGames?: typeof YaGames }
 
 // Only the common lobby invitation goes into the URL. A guest's identity and
 // their chosen character are managed separately by the multiplayer package.
@@ -16,14 +10,14 @@ export function invitation(id: string, previewUrl?: string) {
   return (token: string) => page ? page + '?payload=join_' + encodeURIComponent(token) : token
 }
 
-function invitationEntry(payload?: string): Entry | undefined {
+function invitationEntry(payload?: string | null): Entry | undefined {
   if (payload === 'join') return { kind: 'join' }
   if (typeof payload !== 'string' || !payload.startsWith('join_')) return
   const token = payload.slice(5)
   return /^[\w.-]{1,512}$/.test(token) ? { kind: 'guest', token } : { kind: 'join' }
 }
 
-export function yandexBridge(sdk: SDK | undefined, events: Events, previewUrl?: string): Bridge {
+function yandexBridge(sdk: SDK | undefined, events: Events, previewUrl?: string): Bridge {
   const env = sdk?.environment
   const pause = () => events.pause(true)
   const resume = () => events.pause(false)
