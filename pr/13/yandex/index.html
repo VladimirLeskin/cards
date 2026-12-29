@@ -102,11 +102,13 @@
         paused.hidden = true
         toggle.disabled = true
         render()
-        const environment = { app: { id: '0' }, i18n: { lang: 'ru' } }
-        const payload = new URL(location.href).searchParams.get('payload')
-        if (payload) environment.payload = payload
         return {
-          environment,
+          environment: {
+            app: { id: '0' },
+            browser: { lang: navigator.language },
+            i18n: { lang: 'ru', tld: 'ru' },
+            payload: new URL(location.href).searchParams.get('payload'),
+          },
           features: {
             LoadingAPI: { ready() { toggle.disabled = false; render() } },
             GameplayAPI: {
@@ -115,7 +117,10 @@
             },
           },
           clipboard: { writeText: text => navigator.clipboard.writeText(text) },
-          on(event, handler) { listeners[event]?.add(handler) },
+          on(event, handler) {
+            listeners[event]?.add(handler)
+            return () => listeners[event]?.delete(handler)
+          },
           off(event, handler) { listeners[event]?.delete(handler) },
         }
       },
