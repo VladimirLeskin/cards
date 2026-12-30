@@ -38,6 +38,7 @@
       border-radius: 12px; background: #1b2232; box-shadow: 0 8px 32px #0006;
     }
     p { margin: .65em 0 0; color: #c4cfdf }
+    #saves { margin: .5em 0 0; padding: 0; list-style: none; font-size: 12px; color: #84dfbf }
     main { position: relative; display: grid; place-items: center; overflow: auto }
     iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
     iframe[inert] { visibility: hidden }
@@ -65,6 +66,8 @@
         <p>Нажмите «По сети», выберите своего волшебника и отправьте всем гостям одну ссылку на комнату. Оставьте вкладку ведущего открытой.</p>
         <p>Откройте ссылку на другом устройстве и выберите свободного волшебника. До начала партии выбор можно изменить.</p>
         <p>Нажмите «Пауза», чтобы проверить возврат в игру без перезагрузки.</p>
+        <p>Сделайте ход в локальной партии и обновите страницу. Эмулятор хранит прогресс в этом браузере отдельно от других стендов.</p>
+        <ul id="saves" aria-label="Последние обращения к хранилищу"></ul>
       </aside>
     </details>
     <button id="toggle" type="button" aria-controls="game" disabled>Пауза</button>
@@ -87,6 +90,44 @@
     const listeners = { game_api_pause: new Set(), game_api_resume: new Set() }
     let playing = false
 
+    const storageKey = 'deckforge.preview.yandex.' + new URL('./', location.href).pathname + '.1'
+    const readData = () => JSON.parse(localStorage.getItem(storageKey) ?? '{}')
+    const saves = document.querySelector('#saves')
+    function logSave(method, result) {
+      const line = document.createElement('li')
+      line.textContent = method + ' · ' + result
+      saves.prepend(line)
+      if (saves.childElementCount > 5) saves.lastElementChild.remove()
+    }
+
+    const player = {
+      getUniqueID: () => 'preview-player-1',
+      isAuthorized: () => true,
+      async getData(keys) {
+        try {
+          const data = readData()
+          const result = keys ? Object.fromEntries(keys.filter(k => Object.hasOwn(data, k)).map(k => [k, data[k]])) : data
+          logSave('player.getData', 'ключей ' + Object.keys(result).length)
+          return result
+        } catch (error) {
+          logSave('player.getData', 'ошибка')
+          throw error
+        }
+      },
+      async setData(data, flush = false) {
+        try {
+          const value = JSON.stringify({ ...readData(), ...data })
+          const bytes = new TextEncoder().encode(value).length
+          if (bytes > 200 * 1024) throw Error('Превышен лимит эмулятора')
+          localStorage.setItem(storageKey, value)
+          logSave('player.setData', bytes + ' Б' + (flush ? ' · сразу' : ''))
+        } catch (error) {
+          logSave('player.setData', 'ошибка')
+          throw error
+        }
+      },
+    }
+
     function render() {
       const state = toggle.disabled ? 'loading' : !paused.hidden ? 'paused' : playing ? 'playing' : 'ready'
       statusLine.dataset.state = state
@@ -103,6 +144,7 @@
         toggle.disabled = true
         render()
         return {
+          getPlayer: async () => player,
           environment: {
             app: { id: '0' },
             browser: { lang: navigator.language },
