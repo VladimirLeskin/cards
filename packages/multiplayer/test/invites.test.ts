@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inviteUrl, newInvite, newKey, parseInvitation, readInvite } from '../src/invites.js'
 
-test('Для входа подходят ссылка на комнату и код без адреса', () => {
+test('Для входа подходят целое приглашение, общая ссылка и код без адреса', () => {
   const token = newInvite(newKey())
-  const url = 'https://example.org/game/'
-  for (const value of [token, '  ' + token, inviteUrl(url, token)])
+  const url = 'https://example.org/game/?payload=join'
+  assert.equal(parseInvitation(url + '_' + token), token)
+  assert.equal(parseInvitation(url + '_' + token + '0'), undefined)
+  for (const value of [token, '  ' + token, url + '  ' + token, url + '\n' + token, inviteUrl(url, token)])
     assert.equal(parseInvitation(value), token)
-  for (const value of [url, url + token, '#join=' + token, token + ' ' + token, inviteUrl(url, token) + '0'])
+  for (const value of [url, url + token, '?payload=' + token, token + ' ' + token, url + '  ' + token + '&extra=1'])
     assert.equal(parseInvitation(value), undefined)
 })
 

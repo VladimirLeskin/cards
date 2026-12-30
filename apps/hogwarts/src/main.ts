@@ -1,6 +1,7 @@
-import { parseInvitation, readInvite } from '@deckforge/multiplayer'
+import { parseInvitation } from '@deckforge/multiplayer'
+import { openPlatform, type Platform, type Entry } from '@deckforge/platform'
 import { heroes, cards, darkArts, villains, locations, type HeroId } from './catalog.js'
-import { startGame, restoreGame, type GameMatch, type View, type Move } from './game.js'
+import { startGame, restoreProgress, saveProgress, type GameMatch, type View, type Move } from './game.js'
 import { art, portrait } from './art.js'
 import { btn, cardList, cmd, details, edition, header, help, heroInfo, icon, lobby, table, tool } from './screens.js'
 import { animate, capture, previewFlight } from './motion.js'
@@ -14,22 +15,20 @@ import { playerCount } from './rules.js'
 const app = document.querySelector<HTMLElement>('#app')!
 const bar = document.querySelector<HTMLElement>('#bar')!
 const panel = document.querySelector<HTMLDialogElement>('#panel')!
-panel.addEventListener('close',()=>{ if(!panel.open) panel.replaceChildren() })
+panel.addEventListener('close',()=>{
+  if(panel.open) return
+  if(panel.querySelector('#invitation')&&!online) platform.rememberRoom()
+  panel.replaceChildren()
+  updatePlaying()
+})
 const toast = document.querySelector<HTMLElement>('#toast')!
 const key = 'deckforge.hogwarts.1'
 let team:HeroId[] = ['harry','ron']
 let difficulty = 0, timer = 0
 let match:GameMatch|undefined, view:View|undefined
-const {createHost,Online,restoreHost}=roomNetwork(token=>{
-  const url=new URL(location.pathname,location.origin)
-  const query=new URLSearchParams(location.search)
-  for(const name of ['v','lang']) {
-    const value=query.get(name)
-    if(value&&/^[a-z0-9_-]{1,32}$/i.test(value)) url.searchParams.set(name,value)
-  }
-  url.hash='join='+token
-  return url.href
-})
+let platform:Platform
+let loadId=0
+const {createHost,Online,restoreHost}=roomNetwork(token=>platform.invite(token))
 type Online=InstanceType<typeof Online>
 let online:Online|undefined
 let revision = -1
@@ -40,10 +39,14 @@ function message(s:string) {
   clearTimeout(timer)
   timer = window.setTimeout(()=>{toast.textContent=''},4000)
 }
+function updatePlaying() {
+  platform.setPlaying(!!view&&!view.result&&!panel.open&&(!online||online.display.connected))
+}
 function show(title:string, contents:string) {
   panel.innerHTML=`<header><h2 id="heading">${title}</h2>${tool('close','Закрыть')}</header><div class="content">${contents}</div>`
   if (!panel.open) panel.showModal()
   panel.scrollTop=0
+  updatePlaying()
 }
 function draw(pending?:string) {
   const offset=app.querySelector('.fan')?.scrollLeft??0
@@ -52,6 +55,7 @@ function draw(pending?:string) {
   app.innerHTML=view?table(view,display):online?roomScreen(roomPanel(online)):lobby(team,difficulty)
   const fan=app.querySelector('.fan')
   if(fan) fan.scrollLeft=offset
+  updatePlaying()
 }
 function results(v:View) {
   const win=v.result==='victory'
@@ -75,7 +79,7 @@ function enterRoom(source:ReturnType<typeof createHost>|string) {
 
 function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   const session=online!, previous=view
-  if(session.closed) history.replaceState(null,'',location.pathname+location.search)
+  if(session.closed) platform.rememberRoom()
   const current=session.frame
   const next=current?.view, pending=session.pendingMove
   const started=!previous&&!!next
@@ -87,7 +91,7 @@ function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   const projection=next&&pending&&current.revision===pending.revision?preview(next,pending.id):undefined
   const move=frame?.move
   const step=previous&&next&&move&&frame.revision===revision+1
-  const visible=step&&!panel.open&&!document.hidden
+  const visible=step&&!panel.open&&!platform.paused
   let source:ReturnType<typeof capture>
   if(visible) {
     if(sent?.move.id===move.id) source=sent.source
@@ -97,7 +101,7 @@ function refreshRoom(frame?:RoomFrame, accepted?:Online['pendingMove']) {
   if(view&&(!session.display.connected||pending)) view={...view,moves:[]}
   revision=current?.revision??-1
   draw(projection?.pending)
-  if(projection?.target&&sent?.source&&!document.hidden) {
+  if(projection?.target&&sent?.source&&!platform.paused) {
     previewFlight(sent.source,projection.target)
     sent.source=undefined
   }
@@ -113,7 +117,7 @@ async function copyLink() {
   const url=online?.invite
   if(!url) return
   try {
-    await navigator.clipboard.writeText(url)
+    await platform.copy(url)
     message('Приглашение скопировано')
   } catch {
     const root=panel.open?panel:app
@@ -128,7 +132,7 @@ async function copyLink() {
 async function leaveRoom() {
   await online?.leave()
   online=undefined
-  history.replaceState(null,'',location.pathname+location.search)
+  platform.rememberRoom()
   panel.close()
   view=match=sent=undefined
   revision=-1
@@ -137,8 +141,9 @@ async function leaveRoom() {
 
 function sync(write:boolean) {
   const snapshot=match!.save()
-  if(write) try {localStorage.setItem(key,JSON.stringify(snapshot))}
-  catch {message('Не удалось сохранить партию. Можно продолжать без автосохранения.')}
+  if(write) void platform.saves.save(key,saveProgress(snapshot)).catch(()=>{
+    message('Не удалось сохранить партию. Можно продолжать без автосохранения.')
+  })
   view=match!.getView(snapshot.turn.playerIds[0]!)
   draw()
   if(view.result) results(view)
@@ -184,7 +189,7 @@ function controls(ui:string) {
     const id=ui.slice(5)
     if(!hero(id)||!team.includes(id)) return
     const source=createHost({team, host:id, settings:{difficulty}, seed:crypto.getRandomValues(new Uint32Array(1))[0]!})
-    history.replaceState(null,'','#host')
+    platform.rememberRoom({kind:'host'})
     return enterRoom(source)
   }
   if(ui.startsWith('pick/')) {
@@ -199,7 +204,7 @@ function controls(ui:string) {
   switch(ui) {
     case 'online':
       if(team.length<playerCount.min||team.length>playerCount.max||online||match) return
-      if(location.protocol==='file:'||!window.isSecureContext)
+      if(!platform.canInvite)
         return show('Игра по сети','<p>Для сетевой партии откройте онлайн-версию игры по HTTPS.</p>')
       return show('Кем будете играть?',roomSetup(team,difficulty))
     case 'join': return show('Войти по приглашению',invitationForm)
@@ -249,7 +254,7 @@ function controls(ui:string) {
       team=v.players.map(p=>p.hero)
       difficulty=v.difficulty
       match=view=undefined
-      try {localStorage.removeItem(key)} catch {message('Не удалось удалить сохранение в браузере.')}
+      void platform.saves.clear(key).catch(()=>message('Не удалось удалить сохранение.'))
       window.scrollTo(0,0)
       return draw()
     case 'scroll': return show('Журнал партии','<ol class="history">'+[...v.log].reverse().map(line=>
@@ -282,6 +287,7 @@ function controls(ui:string) {
 }
 
 document.addEventListener('click',e=>{
+  if(!platform||platform.paused) return
   if (e.target===panel) {
     const r=panel.getBoundingClientRect()
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) panel.close()
@@ -311,53 +317,71 @@ document.addEventListener('click',e=>{
   }
 })
 panel.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&(e.target as Element).id==='invitation'&&!document.hidden) {
+  if(e.key==='Enter'&&(e.target as Element).id==='invitation'&&!platform.paused) {
     e.preventDefault()
     controls('join-confirm')
   }
 })
-function openInvitation(value:string) {
+function openInvitation(value:string,fromLink=false) {
   const token=parseInvitation(value)
-  if(!token) return false
-  history.replaceState(null,'','#join='+token)
-  load()
+  if(!token&&!fromLink) return false
+  if(online&&!online.closed) {
+    if(online.hosting) platform.rememberRoom({kind:'host'})
+    message('Сначала выйдите из текущей комнаты, затем откройте приглашение.')
+    return false
+  }
+  if(token) platform.rememberRoom({kind:'guest',token})
+  load({kind:'guest',token:token??''})
   return true
 }
-function load() {
-  if(location.hash==='#host'||location.hash.startsWith('#join=')) {
+async function load(entry?:Entry) {
+  const request=++loadId
+  if(entry&&entry.kind!=='join') {
     view=match=undefined
     try {
-      const source=location.hash==='#host'?restoreHost():readInvite(location.hash)
+      const source=entry.kind==='host'?restoreHost():parseInvitation(entry.token)
       if(source) return enterRoom(source)
     } catch {
       online?.dispose()
       online=undefined
     }
     panel.close()
+    updatePlaying()
     bar.innerHTML=header(false,false)
     app.innerHTML=roomScreen(roomPanel({hosting:false,closed:true,info:'Комната не найдена. Проверьте приглашение или вернитесь к выбору команды.'}))
     return
   }
+  view=match=undefined
+  bar.replaceChildren()
+  app.innerHTML='<p class="muted" role="status">Загружаем партию…</p>'
   try {
-    const raw=localStorage.getItem(key)
-    if(raw) {
-      match=restoreGame(JSON.parse(raw))
-      return sync(false)
-    }
+    const raw=await platform.saves.load(key)
+    if(request!==loadId) return
+    if(raw!==null) match=restoreProgress(raw)
   } catch {
-    match=view=undefined
+    if(request!==loadId) return
     message('Не удалось прочитать сохранение. Можно начать новую партию.')
   }
-  draw()
+  if(match) sync(false)
+  else draw()
+  if(entry?.kind==='join') controls('join')
 }
-window.addEventListener('pagehide',()=>online?.dispose())
-window.addEventListener('pageshow',event=>{if(event.persisted&&online) location.reload()})
-window.addEventListener('hashchange',event=>{
-  if(online&&!online.closed) {
-    history.replaceState(null,'',event.oldURL)
-    message('Сначала выйдите из текущей комнаты, затем откройте приглашение.')
-    return
-  }
-  location.reload()
+window.addEventListener('pagehide',event=>{
+  online?.dispose()
+  if(!event.persisted) platform?.dispose()
 })
-load()
+window.addEventListener('pageshow',event=>{if(event.persisted&&online) location.reload()})
+async function launch() {
+  platform=await openPlatform({
+    languages:['ru'], onInvite:token=>openInvitation(token,true),
+    onRestore:()=>online?.resume(), warn:message,
+    onSavesChanged:()=>{
+      if(online) return
+      panel.close()
+      void load()
+    },
+  })
+  await load(platform.entry)
+  platform.ready()
+}
+void launch()

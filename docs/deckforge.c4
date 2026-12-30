@@ -1,6 +1,6 @@
-// Deckforge · целевая архитектура
-// Источники решений — engine-design.md и match-execution.md.
-// Из корня репозитория: likec4 start docs
+// Deckforge · разработка одной игры
+// Инструкция — ../AGENTS.md. Решения — engine-design.md. Начни с вида integration.
+// Из корня репозитория: npx --yes likec4@1.59.2 start docs
 // Границы показывают ответственность и владение данными внутри одного приложения.
 // Карточки данных и правил не обозначают отдельные процессы или хранилища.
 
@@ -45,6 +45,9 @@ specification {
 
 model {
   human = person 'Игрок'
+  personal = copy 'Личное хранилище' {
+    description 'Одна среда запуска. Браузер, VK Storage или данные игрока в Яндекс Играх.'
+  }
 
   app = application 'Приложение одной игры' {
     table = client 'Игровой стол' {
@@ -54,17 +57,27 @@ model {
     bot = client 'Стратегия ИИ' {
       description 'Выбирает из тех же действий по тому же MatchView, что и человек.'
     }
-    host = code 'Управление партиями' {
-      description 'Связывает участника с playerId и выбирает партию. Имеет доступ к снимку.'
+    host = code 'Сеанс игры' {
+      description 'Ведёт партию через публичный API. Формирует варианты для игрока и проверяет сохранения.'
     }
     config = code 'Конфигурация игры' {
-      description 'Описания карт, данные и функции. setup, actions, advance, outcome.'
+      description 'GameConfig. Каталоги, setup, actions, effectHandlers, events, advance, outcome, view и validateState.'
     }
     snapshot = copy 'Snapshot<S>' {
       description 'Полная независимая копия состояния. Доступна доверенной части приложения.'
     }
 
-    engine = library 'Deckforge' {
+    room = code 'Комната игры' {
+      description 'apps/<игра>/src/room.ts. Наследник HostedRoom сопоставляет место и действие, готовит кадр для каждого участника.'
+    }
+    multiplayer = library '@deckforge/multiplayer' {
+      description 'Приглашение, привязка участника к месту, доставка команды, ревизии и переподключение. Используют «Парк» и «Хогвартс».'
+    }
+    platform = library '@deckforge/platform' {
+      description 'Запуск, приглашения и личные сохранения. Адаптеры браузера, VK и Яндекс Игр. Подключён в «Хогвартсе».'
+    }
+
+    engine = library '@deckforge/engine' {
       description 'Встроенная библиотека. Одни правила для нескольких независимых партий.'
 
       game = runtime 'Game<S>' {
@@ -79,11 +92,11 @@ model {
         ability = definition 'Ability' {
           description 'Активация, реакция на событие или изменение расчётного значения.'
         }
-        resource = definition 'Resource' {
-          description 'Вид ресурса с идентификатором и названием.'
+        resource = definition 'Каталог ресурсов' {
+          description 'Game.resources. Для каждого вида заданы id и name.'
         }
-        phase = definition 'Phase' {
-          description 'Описание этапа хода.'
+        phase = definition 'Каталог фаз' {
+          description 'Game.phases. Для каждой фазы заданы id и name.'
         }
       }
 
@@ -111,13 +124,13 @@ model {
         items = data 'Жетоны, кубики и счётчики' {
           description 'Необязательные tokens, dice и counters. У каждого вида жетонов общий запас.'
         }
-        queue = message 'queue · Effect[]' {
+        queue = message 'queue · Step<S>[]' {
           description 'Оставшиеся операции в порядке исполнения. Реакции идут перед остатком.'
         }
         pending = message 'pending · Decision' {
           description 'Один открытый вопрос с вариантами для одного или нескольких участников.'
         }
-        history = data 'history · GameEvent[]' {
+        history = data 'history · Fact<S>[]' {
           description 'Факты успешных операций. При загрузке реакции из журнала не запускаются.'
         }
         result = data 'outcome · Outcome' {
@@ -129,8 +142,13 @@ model {
       }
     }
 
-    table -> host 'Выбор человека'
+    table -> host 'Локальная команда'
     bot -> host 'Выбор ИИ'
+    table -> multiplayer 'Команда гостя'
+    room -> multiplayer 'Наследует HostedRoom'
+    room -> host 'Ход от имени игрока'
+    host -> platform 'Личный прогресс'
+    platform -> personal 'Чтение и запись'
     host -> engine.game.lifecycle 'createMatch · restoreMatch'
     host -> engine.match 'submit · getView · getAvailableActions'
     host -> snapshot 'Хранит и загружает'
@@ -167,7 +185,8 @@ views {
   view index of app {
     title '01 · Deckforge в приложении'
     description 'Для одного места человек и ИИ получают одинаковые MatchView и доступные действия. Полный снимок остаётся у приложения.'
-    include human, app.*
+    include human, table, bot, host, config, snapshot, engine
+    include host with { navigateTo integration }
     include host -> engine with {
       title 'Управляет партиями через Game и Match'
     }
@@ -208,12 +227,12 @@ views {
 
   dynamic view submit {
     title '05 · Розыгрыш карты и реакция'
-    description 'Успешный submit на примере «Стажёра». Покупка не вызывает розыгрыш. Реагирует только сыгранная копия. После операции Match проверяет итог до следующего эффекта.'
+    description 'Кооперативный тест движка из docs/anatomy-park.md. Покупка не вызывает розыгрыш. Реагирует только сыгранная копия «Стажёра».'
     variant sequence
     include app.host, app.engine.match, app.config, app.engine.state.queue, app.engine.state.history
 
     app.host -> app.engine.match 'submit(playerId, playCard)'
-    app.engine.match -> app.config 'Проверить действие и вызвать plan'
+    app.engine.match -> app.config 'validate и allowed, затем plan'
     app.config -> app.engine.match 'Plan с эффектом play'
     app.engine.match -> app.engine.state.queue 'Установить эффекты плана'
     app.engine.match -> app.config 'outcome(s) вернул null'
@@ -234,7 +253,7 @@ views {
 
   dynamic view resume {
     title '06 · Выбор, сохранение и загрузка'
-    description '«Анатомический парк», ход 10. У Ани 9 здоровья. После двух «Отказов системы» атакуют три паразита. Загрузка сохраняет первый сброс и второй вопрос.'
+    description 'Кооперативный тест движка, ход 10. У Ани 9 здоровья. После двух «Отказов системы» атакуют три паразита. Загрузка сохраняет первый сброс и второй вопрос.'
     variant sequence
     include app.host, app.engine.game.lifecycle, app.engine.match, app.engine.state.pending, app.engine.state.queue
 
@@ -254,5 +273,68 @@ views {
     app.engine.match -> app.engine.state.pending 'Проверить ответ и закрыть d64'
     app.engine.match -> app.engine.state.queue 'Сброс, затем оставшиеся атаки'
     app.engine.match -> app.host 'Фаза действий. Осталось 5 здоровья'
+  }
+
+  view integration of app {
+    title '07 · Где менять игру'
+    description 'Правила задаёт приложение, выполняет движок. Для локальной игры достаточно этого пути. Сеть и площадки подключаются по задаче. Выберите пакет, чтобы открыть его сценарий.'
+    include table, multiplayer, room, host, config, engine, platform
+    include engine with { navigateTo runtime }
+    include multiplayer with { navigateTo networkMove }
+    include platform with { navigateTo personalSave }
+    include host -> engine with { title 'Game и Match' }
+    autoLayout TopBottom 55 65
+  }
+
+  dynamic view networkMove {
+    title '08 · Подтверждение хода гостя'
+    description 'Успешный ход в apps/anatomy-board или apps/hogwarts. Ведущий определяет место по отправителю. Старую или недопустимую команду отклоняют без смены позиции.'
+    variant sequence
+    include app.table, app.multiplayer, app.room, app.host, app.engine.match
+
+    app.table -> app.multiplayer 'play(id) · показать только известное'
+    app.multiplayer -> app.multiplayer 'Проверить отправителя и ревизию'
+    app.multiplayer -> app.room 'apply(seat, id)'
+    app.room -> app.host 'Получить варианты для этого места'
+    app.host -> app.engine.match 'getView и getAvailableActions'
+    app.host -> app.room 'Варианты для playerId'
+    app.room -> app.host 'Найти вариант по id и подать команду'
+    app.host -> app.engine.match 'submit(playerId, action)'
+    app.engine.match -> app.host 'ok · позиция зафиксирована'
+    app.host -> app.room 'Команда принята'
+    app.room -> app.multiplayer 'true · одна новая ревизия'
+    loop 'Для каждого места отдельно' {
+      app.multiplayer -> app.room 'project(seat, animate)'
+      app.room -> app.host 'Запросить данные этого игрока'
+      app.host -> app.room 'Разрешённые данные и варианты'
+      app.room -> app.multiplayer 'Персональный кадр и видимая анимация'
+    }
+    app.multiplayer -> app.table 'Подтверждённый кадр гостя'
+  }
+
+  dynamic view personalSave {
+    title '09 · Сохранение партии за одним экраном'
+    description 'Пример из apps/hogwarts. Приложение определяет формат, фасад выбирает хранилище. Состояние сетевой комнаты и ключи участников в этот путь не входят.'
+    variant sequence
+    include app.host, app.engine.match, app.platform, personal, app.engine.game.lifecycle
+
+    app.host -> app.engine.match 'submit(playerId, action)'
+    app.engine.match -> app.host 'Команда принята'
+    app.host -> app.engine.match 'save()'
+    app.engine.match -> app.host 'Снимок доверенному коду игры'
+    app.host -> app.host 'saveProgress · параметры и принятые команды'
+    app.host -> app.platform 'saves.save(key, progress)'
+    app.platform -> personal 'Браузер или очередь записи профиля'
+    app.host -> app.platform 'Повторный запуск · saves.load(key)'
+    app.platform -> personal 'Прочитать прогресс выбранного профиля'
+    personal -> app.platform 'Сохранённые данные'
+    app.platform -> app.host 'Прогресс для проверки'
+    app.host -> app.host 'restoreProgress · проверить формат и раздачу'
+    app.host -> app.engine.game.lifecycle 'createMatch с исходным seed'
+    loop 'Каждая принятая команда по порядку' {
+      app.host -> app.engine.match 'submit с исходным playerId'
+      app.engine.match -> app.host 'Проверить успешный результат'
+    }
+    app.host -> app.engine.match 'Получить представление и варианты'
   }
 }
