@@ -33,7 +33,7 @@ function setup(t: TestContext, payload: string | null = null, missing = false) {
   }
   const globals = {
     location: address, document: doc,
-    window: { history, isSecureContext: true, setTimeout, clearTimeout, YaGames: missing ? undefined : { init: async () => sdk } },
+    window: Object.assign(new EventTarget(), { history, isSecureContext: true, setTimeout, clearTimeout, YaGames: missing ? undefined : { init: async () => sdk } }),
     navigator: { language: 'ru', clipboard: { async writeText() { calls.push('web copy') } } },
     sessionStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -201,4 +201,58 @@ test('Обычный браузер сохраняет приглашение, �
   address.hash = 'join=another'
   browser.dispatchEvent(new Event('hashchange'))
   assert.deepEqual(invitations, ['code'])
+})
+
+test('Яндекс Игры открывают профиль только для личного прогресса и перечитывают его после выбора аккаунта', async t => {
+  const { sdk, handlers, calls, storage } = setup(t)
+  const changes: string[] = []
+  const records = new Map<string, Record<string, string>>()
+  const account = { current: 'first' }
+  const events = {
+    ACCOUNT_SELECTION_DIALOG_OPENED: 'ACCOUNT_SELECTION_DIALOG_OPENED',
+    ACCOUNT_SELECTION_DIALOG_CLOSED: 'ACCOUNT_SELECTION_DIALOG_CLOSED',
+  }
+  Object.assign(sdk, {
+    EVENTS: events,
+    async getPlayer() {
+      const id = account.current
+      calls.push('player ' + id)
+      return {
+        getUniqueID: () => id,
+        async getData(keys: string[]) {
+          assert.deepEqual(keys, ['match'])
+          return records.get(id) ?? {}
+        },
+        async setData(data: Record<string, string>, flush: boolean) {
+          assert.equal(flush, true)
+          records.set(id, data)
+        },
+      }
+    },
+  })
+  const platform = await openPlatform({
+    languages: ['ru'], onInvite: assert.fail, onRestore() {}, warn: assert.fail,
+    onSavesChanged() { changes.push(account.current) },
+  })
+  platform.rememberRoom({ kind: 'host' })
+  assert.deepEqual(calls, [])
+  const first = platform.saves
+  assert.equal(await first.load('match'), null)
+  await first.save('match', { turn: 1 })
+  await new Promise(resolve => setImmediate(resolve))
+  await first.save('match', { turn: 2 })
+  handlers.get(events.ACCOUNT_SELECTION_DIALOG_OPENED)!()
+  assert.equal(platform.paused, true)
+  await assert.rejects(first.save('match', { turn: 3 }))
+  account.current = 'second'
+  handlers.get(events.ACCOUNT_SELECTION_DIALOG_CLOSED)!()
+  assert.equal(platform.paused, false)
+  assert.deepEqual(changes, ['second'])
+  assert.equal(await platform.saves.load('match'), null)
+  assert.deepEqual(calls, ['player first', 'player second'])
+  assert.deepEqual(JSON.parse(records.get('first')!.match!).data, { turn: 1 })
+  assert.equal(records.has('second'), false)
+  assert.deepEqual([...storage.values()], ['host'])
+  platform.dispose()
+  assert.equal(handlers.size, 0)
 })

@@ -30,9 +30,11 @@
     :focus-visible { outline: 2px solid #a2ccff; outline-offset: 2px }
     aside {
       position: absolute; right: 12px; top: calc(100% + 6px); width: min(335px, 100% - 24px);
-      padding: 18px; border: 1px solid #45566d; border-radius: 12px; background: #1b2535; box-shadow: 0 8px 32px #0006;
+      max-height: calc(100dvh - 76px); overflow: auto; padding: 18px; border: 1px solid #45566d;
+      border-radius: 12px; background: #1b2535; box-shadow: 0 8px 32px #0006;
     }
     p { margin: .6em 0 0; color: #c4cfdf }
+    #saves { margin: .5em 0 0; padding: 0; list-style: none; font-size: 12px; color: #84dfbf }
     main { position: relative; display: grid; place-items: center }
     iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 }
     iframe[inert] { visibility: hidden }
@@ -60,6 +62,8 @@
         <p>Нажмите «По сети», выберите своего волшебника и отправьте всем гостям одну ссылку на комнату. Оставьте вкладку ведущего открытой.</p>
         <p>Откройте ссылку на другом устройстве и выберите свободного волшебника. До начала партии выбор можно изменить.</p>
         <p>Нажмите «Свернуть», чтобы проверить возврат в игру без перезагрузки.</p>
+        <p>Сделайте ход в локальной партии и обновите страницу. Эмулятор хранит прогресс в этом браузере отдельно от других стендов.</p>
+        <ul id="saves" aria-label="Последние обращения к хранилищу"></ul>
       </aside>
     </details>
     <button id="toggle" type="button" aria-controls="game" disabled>Свернуть</button>
@@ -78,10 +82,18 @@
     const help = document.querySelector('#help')
     const toggle = document.querySelector('#toggle')
     const paused = document.querySelector('#paused')
-    const supportedHandlers = ['VKWebAppInit', 'VKWebAppCopyText', 'VKWebAppSetLocation']
+    const supportedHandlers = ['VKWebAppInit', 'VKWebAppCopyText', 'VKWebAppSetLocation', 'VKWebAppStorageGet', 'VKWebAppStorageSet']
     const join = /^#join=[a-f0-9]{64}\.[a-f0-9]{64}$/
     const base = new URL('./', location.href)
     const send = (type, data = {}) => game.contentWindow.postMessage({ type, data }, location.origin)
+    const prefix = 'deckforge.preview.vk.' + base.pathname + '.1.'
+    const saves = document.querySelector('#saves')
+    function logSave(method, result) {
+      const line = document.createElement('li')
+      line.textContent = method + ' · ' + result
+      saves.prepend(line)
+      if (saves.childElementCount > 5) saves.lastElementChild.remove()
+    }
 
     function showGame(visible) {
       game.inert = !visible
@@ -104,6 +116,23 @@
       if (handler === 'VKWebAppInit') {
         toggle.disabled = false
         showGame(true)
+      } else if (handler === 'VKWebAppStorageGet' || handler === 'VKWebAppStorageSet') {
+        try {
+          if (handler === 'VKWebAppStorageGet') {
+            const keys = params.keys.map(key => ({ key, value: localStorage.getItem(prefix + key) ?? '' }))
+            logSave(handler, 'ключей ' + keys.length)
+            return send(handler + 'Result', { keys, request_id })
+          }
+          const { key, value } = params
+          const bytes = new TextEncoder().encode(value).length
+          if (typeof key !== 'string' || typeof value !== 'string' || bytes > 4096) throw Error()
+          if (value) localStorage.setItem(prefix + key, value)
+          else localStorage.removeItem(prefix + key)
+          logSave(handler, value ? bytes + ' Б' : 'удалено')
+        } catch {
+          logSave(handler, 'ошибка')
+          return fail('Хранилище недоступно или превышен лимит эмулятора')
+        }
       } else if (handler === 'VKWebAppSetLocation') {
         if (params.location !== '' && params.location !== 'host') return fail('Недопустимый маршрут')
         const address = new URL(location.href)
@@ -137,7 +166,7 @@
     window.addEventListener('hashchange', () => {
       if (join.test(location.hash)) send('VKWebAppChangeFragment', { location: location.hash.slice(1) })
     })
-    const app = new URL('../hogwarts/?vk_app_id=0&vk_platform=desktop_web&deckforge_preview=1', base)
+    const app = new URL('../hogwarts/?vk_app_id=0&vk_user_id=1&vk_platform=desktop_web&deckforge_preview=1', base)
     if (location.hash === '#host' || join.test(location.hash)) app.hash = location.hash
     game.src = app.href
   </script>

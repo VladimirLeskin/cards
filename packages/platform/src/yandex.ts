@@ -1,7 +1,28 @@
 import type { SDK } from 'ysdk'
 import { type Bridge, type Entry, type Events, previewParent, timed } from './bridge.js'
+import type { Cloud } from './saves.js'
 
 type Client = Window & { YaGames?: typeof YaGames }
+
+async function playerStorage(sdk: SDK | undefined, app: string): Promise<Cloud> {
+  if (!sdk) throw Error('Player unavailable')
+  const player = await timed(sdk.getPlayer(), 4000)
+  const id = player.getUniqueID()
+  return {
+    scope: id ? 'yandex.' + app + '.' + id : undefined,
+    async read(key) {
+      const value = (await timed(player.getData([key]), 4000))[key]
+      if (value === undefined) return null
+      if (typeof value !== 'string') throw Error('Invalid player data')
+      return value
+    },
+    async write(key, value) {
+      const data = { [key]: value }
+      if (new TextEncoder().encode(JSON.stringify(data)).length > 200_000) throw Error('Save too large')
+      await timed(player.setData(data, true), 6000)
+    },
+  }
+}
 
 // Only the common lobby invitation goes into the URL. A guest's identity and
 // their chosen character are managed separately by the multiplayer package.
@@ -23,6 +44,16 @@ function yandexBridge(sdk: SDK | undefined, events: Events, previewUrl?: string)
   const resume = () => events.pause(false)
   sdk?.on('game_api_pause', pause)
   sdk?.on('game_api_resume', resume)
+  // @types/ysdk 1.2 declares these constants but omits their on/off overloads.
+  const account = sdk as { on(event: string, handler: () => void): void; off(event: string, handler: () => void): void } | undefined
+  const opened = sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED
+  const closed = sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_CLOSED
+  const selecting = () => events.selectingProfile(true)
+  const selected = () => events.selectingProfile(false)
+  if (opened && closed) {
+    account?.on(opened, selecting)
+    account?.on(closed, selected)
+  }
   const key = 'deckforge.room.' + (previewUrl ?? env?.app.id ?? location.pathname)
   let entry: Entry | undefined
   try {
@@ -40,6 +71,7 @@ function yandexBridge(sdk: SDK | undefined, events: Events, previewUrl?: string)
   if (incoming && !handled && (!entry || (entry.kind === 'guest' && incoming.kind === 'guest'))) entry = incoming
 
   return {
+    cloud: () => playerStorage(sdk, previewUrl ?? env?.app.id ?? location.pathname),
     entry,
     language: env?.i18n.lang,
     invite: invitation(env?.app.id ?? '', previewUrl),
@@ -69,6 +101,10 @@ function yandexBridge(sdk: SDK | undefined, events: Events, previewUrl?: string)
       await sdk.clipboard.writeText(text)
     },
     dispose() {
+      if (opened && closed) {
+        account?.off(opened, selecting)
+        account?.off(closed, selected)
+      }
       sdk?.off('game_api_pause', pause)
       sdk?.off('game_api_resume', resume)
     },

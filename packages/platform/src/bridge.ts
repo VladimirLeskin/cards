@@ -1,3 +1,5 @@
+import type { Cloud } from './saves.js'
+
 export type Room = { kind: 'host' } | { kind: 'guest'; token: string }
 export type Entry = Room | { kind: 'join' }
 
@@ -5,10 +7,12 @@ export type Events = {
   pause: (value: boolean) => void
   invite: (token: string) => void
   warn: (message: string) => void
+  selectingProfile: (active: boolean) => void
 }
 
-// Providers deal only in opaque invitation strings. The game validates them.
+// The game validates invitations and the contents of personal saves.
 export type Bridge = {
+  cloud?: () => Promise<Cloud>
   entry?: Entry | undefined
   language?: string | undefined
   invite: (token: string) => string

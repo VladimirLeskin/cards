@@ -1,6 +1,7 @@
 import type { VKBridgeSubscribeHandler } from '@vkontakte/vk-bridge'
 import { type Bridge, type Events, previewParent, timed } from './bridge.js'
 import { browser, publicUrl, roomRoute } from './browser.js'
+import { vkStorage } from './vk-storage.js'
 
 type Container = 'browser' | 'vk' | 'preview'
 export function launchContext(url: URL, container: Container) {
@@ -29,6 +30,8 @@ export async function vk(url: URL, events: Events): Promise<Bridge | undefined> 
   const launch = launchContext(url, container(url))
   if (!launch.embedded) return
   const web = browser(url, events, launch.inviteBase, launch.incoming)
+  const user = url.searchParams.get('vk_user_id')
+  const scope = user && /^[1-9]\d*$/.test(user) ? 'vk.' + launch.inviteBase + '.' + user : undefined
   const handle: VKBridgeSubscribeHandler = event => {
     const { type, data } = event.detail
     if (type === 'VKWebAppViewHide') events.pause(true)
@@ -51,10 +54,13 @@ export async function vk(url: URL, events: Events): Promise<Bridge | undefined> 
   catch {
     events.warn('Нет ответа от VK. Если приглашение не копируется, выделите его вручную.')
     sdk.unsubscribe(handle)
-    return web
+    // Keep an embedded game's cache separate from the ordinary browser slot.
+    const unavailable = async () => { throw Error('VK unavailable') }
+    return { ...web, cloud: async () => ({ scope, read: unavailable, write: unavailable }) }
   }
   return {
     ...web,
+    cloud: async () => ({ scope, ...vkStorage(sdk) }),
     remember(room) {
       web.remember(room)
       if (room?.kind !== 'guest') void sdk.send('VKWebAppSetLocation', {

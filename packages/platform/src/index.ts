@@ -2,20 +2,25 @@ import { type Bridge, type Events, type Room, timed } from './bridge.js'
 import { browser } from './browser.js'
 import { vk } from './vk.js'
 import { yandex } from './yandex.js'
+import { createSaves } from './saves.js'
 
 export type { Entry, Room } from './bridge.js'
+export type { Saves } from './saves.js'
 export type Platform = Awaited<ReturnType<typeof openPlatform>>
 
 type Options = {
   languages: readonly [string, ...string[]]
   onInvite: (token: string) => void
   onRestore: () => void
+  onSavesChanged?: () => void
   warn: (message: string) => void
 }
 
 export async function openPlatform(options: Options) {
   const url = new URL(location.href)
   let paused = false
+  let selecting = false
+  let saves: ReturnType<typeof createSaves>
   let disposed = false
   let pendingInvite: string | undefined
   let bridge: Bridge
@@ -25,15 +30,26 @@ export async function openPlatform(options: Options) {
 
   function sync() {
     // The SDK handles its own pause/resume pair. Only send changes from the game.
-    if (!ready || paused) return
+    if (!ready || paused || selecting) return
     const active = playing && !document.hidden
     if (active === reported) return
     reported = active
     bridge.playing?.(active)
   }
   const events: Events = {
+    selectingProfile(active) {
+      if (selecting === active) return
+      selecting = active
+      if (active) saves?.stop()
+      else if (bridge) {
+        saves = createSaves(bridge.cloud, options.warn)
+        options.onSavesChanged?.()
+        sync()
+      }
+    },
     pause(value) {
       paused = value
+      if (paused && !selecting) saves?.flush()
       if (!paused && ready) {
         sync()
         options.onRestore()
@@ -46,14 +62,23 @@ export async function openPlatform(options: Options) {
     warn: options.warn,
   }
   bridge = await yandex(url, events) ?? await vk(url, events) ?? browser(url, events)
+  saves = createSaves(bridge.cloud, options.warn)
   const preferred = bridge.language ?? navigator.language.split('-')[0]
   document.documentElement.lang = preferred && options.languages.includes(preferred) ? preferred : options.languages[0]
-  document.addEventListener('visibilitychange', sync)
+  function flush() { if (!selecting) saves.flush() }
+  function visibility() {
+    if (document.hidden) flush()
+    sync()
+  }
+  document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('pagehide', flush)
+  window.addEventListener('online', flush)
 
   return {
     entry: bridge.entry,
+    get saves() { return saves.api },
     canInvite: location.protocol !== 'file:' && window.isSecureContext,
-    get paused() { return paused || document.hidden },
+    get paused() { return paused || selecting || document.hidden },
     ready() {
       if (ready || disposed) return
       ready = true
@@ -80,7 +105,10 @@ export async function openPlatform(options: Options) {
       playing = false
       sync()
       ready = false
-      document.removeEventListener('visibilitychange', sync)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('online', flush)
+      flush()
       bridge.dispose?.()
     },
   }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { restoreGame, startGame, type GameMatch } from '../src/game.js'
+import { restoreGame, restoreProgress, saveProgress, startGame, type GameMatch } from '../src/game.js'
 
 const view = (match: GameMatch) => match.getView(match.save().turn.playerIds[0]!)
 const copy = (match: GameMatch) => JSON.parse(JSON.stringify(match.save()))
@@ -55,6 +55,37 @@ test('Загрузка сверяет колоды, эффекты, очерёд
   assert.deepEqual(restoreGame(copy(match)).save(), match.save())
 })
 
+test('Личное сохранение воспроизводит начальную раздачу и принятые команды без снимка стола', () => {
+  const team = ['neville', 'hermione', 'ron', 'harry'] as const
+  const match = startGame(team, 2, 12)
+  const first = view(match).moves[0]!.action
+  assert.equal(match.submit('p2', first).ok, false)
+  assert.deepEqual(saveProgress(match.save()), { format: 1, team, difficulty: 2, initialSeed: 12, commands: [] })
+  for (let i = 0; i < 20; i++) {
+    const current = view(match)
+    assert.ok(match.submit(current.viewerId, current.moves[0]!.action).ok)
+  }
+  const snapshot = copy(match)
+  const progress = JSON.stringify(saveProgress(match.save()))
+  assert.ok(progress.length < JSON.stringify(snapshot).length)
+  assert.deepEqual(restoreProgress(JSON.parse(progress)).save(), snapshot)
+  assert.deepEqual(restoreProgress(snapshot).save(), snapshot)
+  assert.throws(() => restoreGame(JSON.parse(progress)), { code: 'invalidSnapshot' })
+})
+
+test('Неизвестный формат, неверная раздача и недопустимые команды отклоняются при загрузке прогресса', () => {
+  const match = startGame(['harry', 'ron'], 0, 0)
+  const action = view(match).moves[0]!.action
+  assert.ok(match.submit('p1', action).ok)
+  const progress = saveProgress(match.save())
+  for (const patch of [
+    { format: 2 }, { difficulty: 4 }, { initialSeed: -1 }, { team: ['harry', 'harry'] },
+    { team: ['harry', 'other'] }, { commands: null }, { commands: [null] },
+    { commands: [{ playerId: 'p2', action }] }, { commands: [...progress.commands, ...progress.commands] },
+    { commands: [{ playerId: 'p1', action: { ...action, revision: 42 } }] },
+  ]) assert.throws(() => restoreProgress({ ...progress, ...patch }), { code: 'invalidSnapshot' })
+})
+
 test('Полная победа и поражение с загрузкой во время выбора и после окончания партии', () => {
   for (const win of [true, false]) {
     const match = startGame(['harry', 'ron'], 0, 0)
@@ -74,6 +105,7 @@ test('Полная победа и поражение с загрузкой во
     }
     const final = restoreGame(copy(match))
     assert.deepEqual(final.save(), match.save())
+    assert.deepEqual(restoreProgress(saveProgress(match.save())).save(), match.save())
     assert.equal(view(final).phase, 'finished')
     assert.deepEqual(view(final).moves, [])
     assert.deepEqual(final.getAvailableActions('p1'), [])
@@ -95,6 +127,8 @@ test('Снимок старой версии на выборе Букли пер
   const legacy = JSON.parse(readFileSync(new URL('./legacy-choice.json', import.meta.url), 'utf8'))
   const m = restoreGame(legacy)
   const s = m.save()
+  assert.deepEqual(restoreProgress(legacy).save(), s)
+  assert.deepEqual(restoreProgress(saveProgress(s)).save(), s)
   assert.equal(s.pending?.kind, 'single')
   assert.equal(s.initialSeed, 0)
   assert.equal(s.commands.length, 4)

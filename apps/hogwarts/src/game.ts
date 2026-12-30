@@ -43,6 +43,35 @@ function same(a: unknown, b: unknown): boolean {
 
 function invalid(): never { throw new GameError('invalidSnapshot') }
 
+function replay(team: HeroId[], difficulty: number, seed: number, commands: unknown[]) {
+  const match = startGame(team, difficulty, seed)
+  for (const entry of commands) {
+    if (!record(entry) || Object.keys(entry).length !== 2 || !text(entry.playerId) ||
+        !match.submit(entry.playerId, entry.action as Action<State>).ok) return invalid()
+  }
+  return match
+}
+
+// Personal saves omit the state derived from the deal and accepted inputs.
+// Change the format when a rules update changes the outcome of replaying them.
+export function saveProgress(snapshot: ReturnType<GameMatch['save']>) {
+  const { difficulty, initialSeed, commands } = snapshot
+  const team = snapshot.order.map(p => heroOf(snapshot, p))
+  return { format: 1 as const, team, difficulty, initialSeed, commands }
+}
+
+export function restoreProgress(raw: unknown): GameMatch {
+  if (!record(raw) || !('format' in raw)) return restoreGame(raw)
+  const { format, team, difficulty, initialSeed, commands } = raw
+  if (format !== 1 || Object.keys(raw).length !== 5 || !Array.isArray(team) || !team.every(hero) ||
+      !difficultyLevel(difficulty) || !natural(initialSeed) || !Array.isArray(commands)) return invalid()
+  try {
+    return replay(team, difficulty, initialSeed, commands)
+  } catch (cause) {
+    throw new GameError('invalidSnapshot', [], { cause })
+  }
+}
+
 function migrate(raw: Record<string, unknown>) {
   const { battle, rng, history } = raw
   if (!record(battle) || !natural(rng) || !difficultyLevel(battle.difficulty) ||
@@ -71,11 +100,7 @@ export function restoreGame(raw: unknown) {
     if (!natural(initialSeed) || !Array.isArray(commands) || !difficultyLevel(snapshot.difficulty)) return invalid()
     const restored = game(snapshot.difficulty).restoreMatch(snapshot)
     const s = restored.save()
-    const replay = startGame(s.order.map(p => heroOf(s, p)), s.difficulty, initialSeed)
-    for (const entry of commands) {
-      if (!record(entry) || !text(entry.playerId) || !replay.submit(entry.playerId, entry.action as Action<State>).ok) return invalid()
-    }
-    const verified = replay.save()
+    const verified = replay(s.order.map(p => heroOf(s, p)), s.difficulty, initialSeed, commands).save()
     if (!same(raw, verified)) return invalid()
     return session(restored, initialSeed, verified.commands)
   } catch (cause) {

@@ -1,7 +1,7 @@
 import { parseInvitation } from '@deckforge/multiplayer'
 import { openPlatform, type Platform, type Entry } from '@deckforge/platform'
 import { heroes, cards, darkArts, villains, locations, type HeroId } from './catalog.js'
-import { startGame, restoreGame, type GameMatch, type View, type Move } from './game.js'
+import { startGame, restoreProgress, saveProgress, type GameMatch, type View, type Move } from './game.js'
 import { art, portrait } from './art.js'
 import { btn, cardList, cmd, details, edition, header, help, heroInfo, icon, lobby, table, tool } from './screens.js'
 import { animate, capture, previewFlight } from './motion.js'
@@ -27,6 +27,7 @@ let team:HeroId[] = ['harry','ron']
 let difficulty = 0, timer = 0
 let match:GameMatch|undefined, view:View|undefined
 let platform:Platform
+let loadId=0
 const {createHost,Online,restoreHost}=roomNetwork(token=>platform.invite(token))
 type Online=InstanceType<typeof Online>
 let online:Online|undefined
@@ -140,8 +141,9 @@ async function leaveRoom() {
 
 function sync(write:boolean) {
   const snapshot=match!.save()
-  if(write) try {localStorage.setItem(key,JSON.stringify(snapshot))}
-  catch {message('Не удалось сохранить партию. Можно продолжать без автосохранения.')}
+  if(write) void platform.saves.save(key,saveProgress(snapshot)).catch(()=>{
+    message('Не удалось сохранить партию. Можно продолжать без автосохранения.')
+  })
   view=match!.getView(snapshot.turn.playerIds[0]!)
   draw()
   if(view.result) results(view)
@@ -252,7 +254,7 @@ function controls(ui:string) {
       team=v.players.map(p=>p.hero)
       difficulty=v.difficulty
       match=view=undefined
-      try {localStorage.removeItem(key)} catch {message('Не удалось удалить сохранение в браузере.')}
+      void platform.saves.clear(key).catch(()=>message('Не удалось удалить сохранение.'))
       window.scrollTo(0,0)
       return draw()
     case 'scroll': return show('Журнал партии','<ol class="history">'+[...v.log].reverse().map(line=>
@@ -332,7 +334,8 @@ function openInvitation(value:string,fromLink=false) {
   load({kind:'guest',token:token??''})
   return true
 }
-function load(entry?:Entry) {
+async function load(entry?:Entry) {
+  const request=++loadId
   if(entry&&entry.kind!=='join') {
     view=match=undefined
     try {
@@ -348,21 +351,20 @@ function load(entry?:Entry) {
     app.innerHTML=roomScreen(roomPanel({hosting:false,closed:true,info:'Комната не найдена. Проверьте приглашение или вернитесь к выбору команды.'}))
     return
   }
-  if(entry?.kind==='join') {
-    load()
-    return controls('join')
-  }
+  view=match=undefined
+  bar.replaceChildren()
+  app.innerHTML='<p class="muted" role="status">Загружаем партию…</p>'
   try {
-    const raw=localStorage.getItem(key)
-    if(raw) {
-      match=restoreGame(JSON.parse(raw))
-      return sync(false)
-    }
+    const raw=await platform.saves.load(key)
+    if(request!==loadId) return
+    if(raw!==null) match=restoreProgress(raw)
   } catch {
-    match=view=undefined
+    if(request!==loadId) return
     message('Не удалось прочитать сохранение. Можно начать новую партию.')
   }
-  draw()
+  if(match) sync(false)
+  else draw()
+  if(entry?.kind==='join') controls('join')
 }
 window.addEventListener('pagehide',event=>{
   online?.dispose()
@@ -373,8 +375,13 @@ async function launch() {
   platform=await openPlatform({
     languages:['ru'], onInvite:token=>openInvitation(token,true),
     onRestore:()=>online?.resume(), warn:message,
+    onSavesChanged:()=>{
+      if(online) return
+      panel.close()
+      void load()
+    },
   })
-  load(platform.entry)
+  await load(platform.entry)
   platform.ready()
 }
 void launch()
