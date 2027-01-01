@@ -1,0 +1,542 @@
+:root {
+  --ink:#0c3851;
+  --muted:#4b6a73;
+  --honey:#cb8b32;
+  --paper:#fff6df;
+  --rule:#c8b893;
+  --coral:#bd462a;
+  --heading:Georgia,'Times New Roman',serif;
+  background:#16566c;
+  color:var(--ink);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-text-size-adjust:100%;
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p { margin:0 }
+svg { display:block; pointer-events:none; width:100% }
+button,input { font:inherit; border:0; color:inherit }
+button { touch-action:manipulation; cursor:pointer; padding:0; user-select:none; background:none }
+button:disabled { opacity:.53; cursor:default }
+button:focus-visible,input:focus-visible { outline:3px solid #ec8b42; outline-offset:3px }
+.icon { width:21px; height:21px; flex:none }
+#vista { position:fixed; inset:0; pointer-events:none; overflow:hidden; background:#69bfc8 }
+#vista svg { height:100%; width:100% }
+#app { position:relative }
+.landing {
+  display:flex;
+  align-items:center;
+  padding:clamp(28px,6vh,80px) 7.8vw;
+  min-height:100vh;
+  min-height:100dvh;
+  background:linear-gradient(90deg,#003b5861,transparent 58%);
+}
+.ticket,#panel,.ledger {
+  background:
+    repeating-linear-gradient(93deg,transparent 0 3px,#b6833010 3.4px,transparent 4px 8px),
+    radial-gradient(ellipse at 42% 32%,#fffdf2,var(--paper) 60%,#efddba);
+  box-shadow:inset 0 0 0 2px #fff3cc, inset 0 0 0 7px #f7eacb, inset 0 0 0 8px #af8d56aa,
+    0 5px 0 #c6a76c,0 12px 24px #032a3d40,0 24px 70px #00314742;
+  border-radius:20px;
+}
+.ticket {
+  width:min(445px,42vw);
+  padding:clamp(32px,5vh,50px) clamp(29px,3.8vw,56px) clamp(25px,4vh,42px);
+  display:flex;
+  align-items:stretch;
+  flex-direction:column;
+  gap:15px;
+  text-align:center;
+}
+.brand,.btn,.tool,.size,.size button,.top,.purse,.round,.money,.merchant,.flag,.journal strong,
+#panel header,.listing,.guest,.dice,.tag,.port-value,.boats {
+  display:flex;
+  align-items:center;
+}
+.brand {
+  justify-content:center;
+  color:#346070;
+  gap:8px;
+  font-size:12px;
+  font-weight:750;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+}
+.brand i { height:1px; min-width:21px; flex:1; background:var(--rule) }
+.brand .icon { width:22px; height:22px; color:#aa7438 }
+h1 {
+  font:italic bold clamp(35px,4vw,55px)/1.08 var(--heading);
+  color:var(--ink);
+  letter-spacing:-.04em;
+  margin-top:5px;
+}
+h1 span {
+  display:block;
+  text-transform:uppercase;
+  font:bold clamp(52px,6.1vw,79px)/1 var(--heading);
+  letter-spacing:-.052em;
+  margin-left:-.04em;
+  text-shadow:0 2px #ffe5ac,0 4px #ccb182;
+}
+.pitch { font-size:16px; color:var(--muted); line-height:1.55; text-wrap:balance }
+.size { gap:6px; justify-content:space-between; margin-block:7px; padding:16px 0 0; border-top:1px solid #bca07080 }
+.size span { color:var(--muted); font-weight:600; margin-right:auto }
+.size button { width:12.2%; max-width:42px; height:40px; justify-content:center; border-radius:9px; font-weight:700; border:1px solid #c9b895; background:#fffdf35c }
+.size button[aria-pressed=true] { border-color:#17485c; background:#144c62; color:#fff9e3; box-shadow:0 2px #092f42 }
+.btn {
+  min-height:53px;
+  justify-content:center;
+  gap:11px;
+  border-radius:11px;
+  padding:10px 16px;
+  line-height:1.25;
+  font-weight:650;
+  font-size:16px;
+  transition:filter .15s,translate .15s;
+}
+.main-ticket .btn:not(.link) { min-height:57px; font-size:18px }
+.btn .icon { width:23px; height:23px }
+.primary,.secondary {
+  color:#fff9e5;
+  border:1px solid #082f48;
+  background:linear-gradient(#205570,#103f59);
+  box-shadow:inset 0 1px #ffffff42,inset 0 0 0 3px #ffffff10,0 3px #072f45,0 4px 7px #09293e28;
+}
+.primary {
+  border-color:#b64326;
+  background:linear-gradient(#df6038,#c64425);
+  box-shadow:inset 0 1px #ffffff42,inset 0 0 0 3px #ffffff10,0 3px #963919,0 4px 8px #ba522a33;
+}
+.link { color:#295362; font-weight:600; font-size:15px; min-height:37px; padding:6px; gap:8px }
+.link .icon { width:19px; height:19px }
+h2 { font:bold 30px/1.12 var(--heading); letter-spacing:-.025em }
+h3 { font:bold 21px/1.25 var(--heading) }
+button:active:enabled { filter:brightness(.93) }
+.btn:active:enabled { translate:0 2px }
+@media (hover:hover) {
+  .btn:hover:enabled { filter:brightness(1.13); translate:0 -1px }
+  .link:hover { text-decoration:underline }
+  .size button[aria-pressed=false]:hover,.fleet button:enabled:hover { background:#eee2c3 }
+}
+#panel {
+  color:var(--ink);
+  border:none;
+  padding:0;
+  width:min(456px,100% - 28px);
+  max-height:90vh;
+  max-height:90dvh;
+  scrollbar-width:thin;
+}
+#panel::backdrop { background:#022136a8; backdrop-filter:blur(4px) }
+#panel header { justify-content:space-between; padding:25px 26px 0 32px; gap:6px }
+.content { padding:18px 32px 32px }
+.content,.content form,.room-view { display:grid; grid-template-columns:100%; gap:14px }
+.content p,.room-view p { color:#365664; line-height:1.5 }
+#panel .tool { background:#10455b0e; color:var(--ink); border-color:#0f495d3b }
+.guide h3 { margin:16px 0 5px }
+.guide p+p { margin-top:8px }
+.content ol { margin:0; padding-left:26px }
+.content li { padding:8px 0; border-top:1px solid #14516533 }
+.content li::marker { color:#537278 }
+input { background:#fffdf4; padding:13px; border:1px solid var(--rule); border-radius:9px; width:100%; min-width:0 }
+#share-url { text-overflow:ellipsis }
+.room-view { text-align:center }
+.room-view small { color:var(--muted) }
+.lobby { width:min(455px,48vw); padding-inline:35px }
+.fleet,.guests { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+.fleet button,.guest { background:#fffdf280; border:1px solid var(--rule); border-radius:10px; text-align:center; font-size:14px; padding:6px 1px; font-weight:600 }
+.fleet button { position:relative }
+.fleet small { position:absolute; top:25%; left:50%; translate:-50%; background:var(--paper); padding:2px 6px; border-radius:5px }
+.fleet button[aria-pressed=true] { background:#dbece6; box-shadow:inset 0 0 0 1px #126270; border-color:#126270 }
+.ship { width:42px; height:42px; flex:none }
+.fleet .ship { margin:0 auto 3px; width:53px; height:53px }
+.guest { flex-direction:column; justify-content:center; font-size:12px; min-height:53px }
+.guest .ship { width:33px; height:33px }
+.guest.away { background:#ebe2ca80; border-style:dashed; color:#697b75 }
+.room-view .overline,.overline { font-size:12px; color:#315d65; text-transform:uppercase; font-weight:750; letter-spacing:.115em }
+#toast:not(:empty) { z-index:12; position:fixed; bottom:7vh; left:50%; translate:-50%; padding:13px 22px; border-radius:16px; color:#fff7e2; background:#072f46; box-shadow:0 4px 12px #10384b40; width:max-content; max-width:90vw; pointer-events:none; text-align:center }
+.content .error { color:#b63821 }
+.listing { padding:8px 0; gap:11px; border-bottom:1px solid #0e405431 }
+.listing b,.listing .money { margin-left:auto }
+.property { text-align:center; display:grid; gap:12px }
+.property .island { width:160px; margin:auto }
+.property .listing { font-size:14px; padding:4px 0 8px }
+.totals { border-block:1px solid var(--rule); padding:12px 0; display:grid; grid-template-columns:repeat(3,1fr); margin:4px 0 8px; font-size:14px }
+.totals .money { margin-top:4px; display:flex; font-size:20px }
+
+/* Chart and captain's ledger */
+.playing #vista { display:none }
+.playing {
+  background-color:#104d62;
+  background-image:radial-gradient(ellipse at 38% 45%,#237d84, #15596e 60%,#083d57);
+  color:#fff6d8;
+}
+.game { display:flex; flex-direction:column; height:100vh; height:100dvh; min-height:604px; max-width:1900px; margin:auto }
+.top {
+  gap:13px;
+  padding:14px clamp(18px,2.4vw,45px);
+  border-bottom:1px solid #ffdc9454;
+  background:#05394f99;
+}
+.top strong { font:italic bold 26px var(--heading) }
+.tool {
+  justify-content:center;
+  flex:none;
+  width:39px;
+  height:39px;
+  border-radius:50%;
+  border:1px solid #b4e2e268;
+  color:#ffedc8;
+}
+.round { margin-left:14px; gap:5px; font-weight:600; font-size:15px; color:#ffdf92 }
+.round small { color:#ffeaba; opacity:.72; font-size:14px }
+.purse { gap:8px; margin-left:auto; margin-right:12px; font-weight:600 }
+.purse .ship { width:35px; height:35px; filter:drop-shadow(0 1px #ffefc2) }
+.money { font-variant-numeric:tabular-nums; justify-content:center; display:inline-flex; gap:4px; font-weight:750; white-space:nowrap; line-height:1.1 }
+.coin { height:.93em; width:.93em; position:relative; border-radius:50%; background:radial-gradient(circle at 30% 23%,#ffe699,#eab046 70%); border:1px solid #c1862b; box-shadow:inset 0 0 0 1.5px #ffe5a0,0 1px 0 #98611f }
+.coin::before { content:""; position:absolute; inset:27%; rotate:45deg; background:#c48a2d; border:1px solid #d3922f }
+.workspace { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(290px,25vw,365px); padding:16px 24px 20px 14px; gap:13px }
+.sea {
+  isolation:isolate;
+  position:relative;
+  min-height:0;
+  background:
+    linear-gradient(#d5fffa0d 1px,transparent 1px) center / 56px 56px,
+    linear-gradient(90deg,#d5fffa0d 1px,transparent 1px) center / 56px 56px,
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 116 84' width='116' height='84' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M13 21q6 5 12 0 6 5 12 0m35 40q5 5 10 0 5 5 10 0' fill='none' stroke='%237ad1c2' opacity='.18' stroke-width='1.3'/%3E%3C/svg%3E");
+  border-radius:20px;
+  container-type:size;
+}
+.course,.compass { position:absolute; pointer-events:none; z-index:-1; opacity:.46; width:100%; height:100% }
+.compass { width:75%; left:12.5%; color:#63c7b4; opacity:.29 }
+.port {
+  position:absolute;
+  left:var(--x); top:var(--y); translate:-50% -50%;
+  width:21%;
+  max-width:214px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+}
+.land { position:relative; width:min(87%,20cqh,158px); min-width:68px; display:block }
+.island { filter:drop-shadow(0 5px 4px #08374e42); overflow:visible }
+.tag {
+  z-index:1; padding:4px 9px 4px 5px; gap:5px; color:var(--ink);
+  background:var(--paper); box-shadow:0 2px #c6ae7f,0 4px 8px #01273c50;
+  border-radius:16px; font-size:clamp(12px,1.52cqw,16px); font-weight:700;
+  letter-spacing:-.02em; line-height:1.13; margin-top:-1px;
+}
+.tag b { display:grid; place-items:center; background:var(--sector); color:#fffae8; font-size:12px; border-radius:50%; min-width:21px; height:21px }
+.port-value { color:#fff2ca; margin-top:6px; justify-content:center; gap:4px; font-weight:550; font-size:14px; line-height:1.1; text-shadow:0 1px #134a54 }
+.flag { position:absolute; right:6%; top:13%; color:white; background:var(--owner); border:2px solid #fff4ce; border-radius:50%; width:32px; height:32px; justify-content:center; font-weight:900; box-shadow:0 2px 5px #07314560 }
+.flag .icon { width:17px }
+.boats { position:absolute; justify-content:center; bottom:4%; left:50%; translate:-50%; width:100% }
+.boats span { position:relative; flex:none; filter:drop-shadow(0 0 2px #fff8cc) drop-shadow(0 3px 1px #11354470) }
+.boats .ship { width:clamp(30px,5cqw,55px); height:auto }
+.boats span+span { margin-left:-11% }
+.boats:has(:nth-child(4)) .ship { width:clamp(23px,3.5cqw,38px) }
+.current .tag { box-shadow:0 0 0 2px #ffd973,0 4px #a77d30,0 4px 8px #002534 }
+.port.route .tag { background:#ffdf7b; box-shadow:0 0 0 3px #fff6cf,0 3px #ce9533,0 0 18px #fccc55cc }
+.port.route .island { filter:drop-shadow(0 0 9px #fbe691af) }
+.port:hover .tag { background:#ffe099 }
+.port:hover .land { transform:translateY(-3px) }
+.orders {
+  position:absolute;
+  left:50%; top:50%; translate:-50% -50%;
+  width:min(47%,390px);
+  padding:clamp(13px,3.2cqh,28px) clamp(12px,2.1cqw,25px);
+  background:linear-gradient(#0b485def,#073950f5);
+  border:1px solid #edcd90a1;
+  outline:1px solid #f4da9e4f;
+  outline-offset:4px;
+  box-shadow:0 14px 20px #0132484f;
+  border-radius:25px;
+  text-align:center;
+  display:grid;
+  justify-items:center;
+  gap:10px;
+}
+.orders .overline { color:#f8cf80 }
+.orders h2 { font-size:clamp(21px,3.3cqw,34px); text-wrap:balance }
+.orders p:not(.overline) { color:#d5ebdf; font-size:15px }
+.orders .btn { font-size:16px; min-height:45px }
+.orders>.primary { margin:7px 0 2px; min-width:85% }
+.bids,.actions,.routes { display:grid; gap:8px; width:100% }
+.actions,.routes { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.routes:has(> :only-child),.actions:has(> :only-child) { grid-template-columns:1fr }
+.actions .btn,.route-btn { padding:9px 7px; gap:4px; font-size:15px }
+.actions .btn .icon,.route-btn .icon { display:none }
+.route-btn,.stake { background:#fff3d4; color:var(--ink); box-shadow:0 2px #b3975c }
+.route-btn small { display:block; font-size:12px; margin-top:5px; font-weight:550 }
+.dice { gap:10px }
+.die { width:41px; height:41px; background:#fff7e2; border-radius:9px; border:1px solid #dec9a3; box-shadow:0 3px #d4ae70; fill:var(--ink); animation:tumble .35s ease-out }
+@keyframes tumble { from { transform:translateY(-8px) rotate(110deg); opacity:.5 } }
+.bids { grid-template-columns:repeat(3,1fr) }
+.bids .btn { padding:7px; min-height:34px }
+.ledger { color:var(--ink); min-width:0; align-self:center; padding:29px clamp(19px,2vw,32px); display:grid; gap:15px; max-height:100%; overflow:auto }
+.ledger h2 { font-size:27px }
+.columns,.merchant { display:grid; grid-template-columns:1fr 22% 21%; gap:4px; align-items:center; text-align:right }
+.columns { font-size:12px; font-weight:600; color:var(--muted) }
+.columns span:first-child { text-align:left }
+.merchant { grid-template-columns:34px minmax(0,1fr) 22% 21%; font-size:15px; padding:8px 3px; border-top:1px solid #ac98664f }
+.merchant.active { border-left:3px solid var(--ink); padding-left:0; background:#e9dfba5e }
+.merchant strong { text-align:left; font-size:14px; line-height:1 }
+.merchant .ship { width:32px; height:32px; filter:none }
+.merchant .money { justify-self:end }
+.merchant small { font-size:11px; color:var(--muted) }
+.journal { text-align:left; line-height:1.38; border-top:1px solid #b6a582; padding-top:16px; display:grid; gap:8px; font-size:14px }
+.journal strong { font:700 19px var(--heading); justify-content:space-between }
+.journal span { display:block; color:var(--muted); overflow-wrap:anywhere }
+.journal span:nth-child(2) { color:var(--ink) }
+
+@media (min-width:1000px) and (max-height:760px) {
+  .ticket { gap:11px; padding-block:28px 23px }
+  .ticket h1 { font-size:43px; margin:0 }
+  .ticket h1 span { font-size:64px }
+  .ticket .size { padding-top:10px; margin:1px 0 }
+  .main-ticket .btn:not(.link) { min-height:48px; font-size:17px }
+  .ledger { gap:10px; padding-block:21px }
+  .top { padding-block:10px }
+  .journal { font-size:13px }
+  .orders { gap:7px; padding-block:14px }
+}
+@media (max-width:1100px) {
+  .ticket { width:395px; padding-inline:34px }
+  .landing { padding-inline:5vw }
+  .workspace { grid-template-columns:minmax(0,1fr) 268px; gap:4px; padding-inline:5px 13px }
+  .ledger { padding-inline:17px }
+  .merchant { grid-template-columns:28px 1fr 22% 21%; font-size:14px }
+  .merchant strong { font-size:13px }
+  .merchant .ship { width:28px; height:28px }
+  .actions .btn,.routes .btn { font-size:14px }
+}
+@media (max-width:920px) {
+  .top { padding:9px 14px; gap:9px }
+  .top strong { font-size:20px }
+  .round { margin-left:6px }
+  .purse { margin-right:4px }
+  .purse>span:first-of-type { display:none }
+  .workspace { display:flex; flex-direction:column-reverse; gap:4px; padding:0 10px 12px }
+  .ledger { width:100%; display:block; padding:0; border-radius:0; background:none; box-shadow:none; color:var(--paper); overflow:visible }
+  .ledger h2,.columns,.journal { display:none }
+  .roster { display:flex; justify-content:safe center; overflow:auto hidden; padding-block:8px; scrollbar-width:none; gap:6px }
+  .merchant { flex:none; border-radius:11px; background:#0b3f53a1; border:1px solid #b1dbd648; grid-template-columns:31px auto; padding:6px 11px 6px 6px; gap:2px; text-align:left }
+  .merchant .ship { grid-row:1 / 3; filter:drop-shadow(0 1px #fff3cc) }
+  .merchant.active { border:1px solid #ffdb85; padding-left:6px; background:#12516b }
+  .merchant .money { display:none }
+  .merchant small { color:#baddde }
+  .merchant>b { font-size:12px; font-weight:500; color:#d5e4d4 }
+  .merchant>b::before { content:"Капитал " }
+  .game { min-height:650px }
+  .sea { flex:1 }
+  .tag { font-size:13px }
+  .port-value { font-size:13px }
+}
+@media (max-width:760px) {
+  #vista { position:absolute; height:min(64vh,96vw); min-height:260px; background:#104254 }
+  #vista svg { position:absolute; width:150%; max-width:none; left:-46%; height:100% }
+  .landing { justify-content:center; align-items:flex-start; background:linear-gradient(transparent 0 min(41vh,60vw),#0b485b  min(63vh,95vw)); padding:min(46vh,70vw) 13px 25px }
+  .ticket { width:min(445px,100%); padding:25px 28px 18px; gap:10px }
+  .brand { font-size:11px }
+  .ticket h1 { margin:0; font-size:36px }
+  .ticket h1 span { font-size:56px }
+  .pitch { font-size:14px; line-height:1.45 }
+  .size { margin:2px 0 4px; padding-top:12px; gap:5px }
+  .size button { height:36px }
+  .main-ticket .btn:not(.link) { font-size:16px; min-height:49px }
+  .lobby h2 { font-size:26px }
+  .landing:has(.lobby) { padding-top:min(28vh,44vw) }
+  h2 { font-size:25px }
+  #panel header { padding:22px 23px 0 }
+  .content { padding:13px 23px 26px; gap:11px }
+  .content .size { border:none; padding-top:0 }
+  .btn { min-height:47px }
+  .top strong { display:none }
+  .top { gap:6px }
+  .top .tool { width:34px; height:34px }
+  .purse { gap:4px }
+  .purse .ship { width:28px }
+  .round { font-size:14px }
+  .round small { font-size:12px }
+}
+@media (max-width:630px) {
+  .game { height:auto; min-height:100vh; min-height:100dvh }
+  .workspace { gap:0; padding:0 7px 10px }
+  .sea {
+    container-type:normal;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .course { display:none }
+  .compass { width:100%; left:0; top:0; height:68% }
+  .ports {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    grid-template-rows:repeat(4,1fr);
+    gap:6px 2px;
+    flex:1;
+    align-items:center;
+  }
+  .port { position:static; translate:none; width:100%; max-width:none; min-width:0 }
+  .tag { font-size:clamp(10px,2.85vw,14px); gap:3px; padding:3px 6px 3px 3px; max-width:100%; white-space:nowrap; letter-spacing:-.04em }
+  .tag b { font-size:10px; min-width:16px; height:16px }
+  .land { width:min(22vw,11vh,114px); min-width:0 }
+  .port-value { margin-top:5px; font-size:11px }
+  .flag { width:22px; height:22px; border-width:1px; top:6%; font-size:12px }
+  .flag .icon { width:13px }
+  .boats .ship { width:30px }
+  .boats:has(:nth-child(4)) .ship { width:22px }
+  .boats:has(:nth-child(4)) span+span { margin-left:-12px }
+  .orders {
+    position:sticky;
+    bottom:7px;
+    z-index:4;
+    left:auto; top:auto; translate:none;
+    width:calc(100% - 10px);
+    margin:3px auto 0;
+    background:linear-gradient(#0b485d,#073950);
+    padding:13px 12px 15px;
+    gap:6px;
+    border-radius:16px;
+  }
+  .orders h2 { font-size:22px }
+  .orders p:not(.overline) { font-size:13px }
+  .orders>.primary { margin-top:4px }
+  .orders .btn { min-height:41px; font-size:15px }
+  .orders .overline { font-size:11px }
+  .orders .dice { position:absolute; top:10px; left:12px; gap:3px }
+  .die { width:24px; height:24px; border-radius:5px }
+  .routes { margin-top:6px }
+  .routes .btn { padding-inline:3px; font-size:14px }
+  .bids { display:flex; flex-wrap:wrap; justify-content:center; gap:6px }
+  .bids .btn { min-height:32px; min-width:17%; font-size:14px }
+  .top { padding:8px 10px }
+  .roster { padding-block:6px }
+}
+@media (max-width:360px) {
+  .ticket { padding-inline:21px }
+  .ticket h1 span { font-size:48px }
+  .top { gap:4px; padding-inline:7px }
+  .top .tool { width:32px; height:32px }
+  .purse { font-size:14px; margin-right:2px }
+  .round { margin-left:2px }
+  .tag { font-size:10px; white-space:normal; padding-right:4px }
+  .orders .dice { position:static }
+  .roster .merchant { padding-right:6px }
+}
+@media (orientation:landscape) and (max-height:570px) {
+  #vista { position:fixed; height:100%; min-height:0 }
+  #vista svg { left:0; width:100% }
+  .landing,.landing:has(.lobby) { padding:14px 5vw 18px; justify-content:flex-start; background:none }
+  .ticket { width:min(400px,54vw); padding:17px 22px; gap:8px }
+  .ticket h1 { margin:0; font-size:30px }
+  .ticket h1 span { font-size:40px }
+  .ticket .size { margin:0; padding-top:5px }
+  .ticket .pitch { display:none }
+  .main-ticket .btn:not(.link) { min-height:40px; font-size:15px; padding-block:5px }
+  .link { min-height:29px }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important }
+}
+
+/* Keep the ledger accessible when it collapses into the strip above the map. */
+button.merchant { width:100%; cursor:pointer; font-variant-numeric:tabular-nums }
+button.merchant:hover { background:#d3b76d31 }
+.merchant:focus-visible { outline-offset:-2px }
+.account .listing { text-align:left }
+.account .listing b { white-space:nowrap; font-size:14px }
+.account .empty { color:var(--muted); font-size:14px }
+@media (min-width:921px) and (max-width:1180px) {
+  .columns { font-size:11px; grid-template-columns:1fr 26% 23%; gap:3px }
+}
+@media (max-width:920px) {
+  button.merchant { width:auto }
+  button.merchant:hover { background:#0b455c }
+}
+@media (orientation:portrait) and (max-height:730px) and (max-width:630px) {
+  #vista { height:47vh; min-height:0 }
+  .landing { padding-top:32vh; padding-bottom:14px }
+  .ticket { padding:18px 22px 14px; gap:7px }
+  .ticket h1 { font-size:30px }
+  .ticket h1 span { font-size:44px }
+  .ticket .pitch { font-size:13px }
+  .ticket .size { padding-top:6px; margin-block:0 }
+  .ticket .link { min-height:31px }
+  .main-ticket .btn:not(.link) { min-height:41px; font-size:15px }
+  .ports { gap:3px 1px }
+  .land { width:min(18vw,8.5dvh) }
+  .port-value { margin-top:4px; font-size:10px }
+  .orders { position:relative; bottom:0; gap:5px; padding:9px 10px 11px }
+  .orders h2 { font-size:19px }
+  .orders .btn { font-size:14px; min-height:36px; padding-block:6px }
+  .orders .overline { font-size:10px }
+  .orders p:not(.overline) { font-size:12px }
+  .orders .dice { position:absolute; top:9px; left:10px; gap:3px }
+  .die { width:20px; height:20px }
+  .orders .bids .btn { min-height:28px; padding-block:4px }
+  .orders .bids { gap:4px }
+  .actions { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:355px) and (max-height:620px) {
+  .ticket .pitch { display:none }
+  .ticket { margin-top:3vh }
+  .orders:has(.bids) .overline { display:none }
+  .merchant .ship { width:24px; height:24px }
+  .merchant { row-gap:1px; padding-block:4px }
+  .orders .dice { top:8px }
+}
+@media (orientation:landscape) and (max-height:560px) {
+  .game { min-height:350px; height:100dvh }
+  .top { padding:5px 13px }
+  .top .tool { height:32px; width:32px }
+  .top strong { display:block; font-size:19px }
+  .top .ship { height:30px }
+  .workspace { display:flex; flex-direction:column-reverse; gap:0; padding:0 10px 6px }
+  .ledger { width:100%; display:block; padding:0; background:none; box-shadow:none; color:var(--paper); overflow:visible }
+  .ledger h2,.columns,.journal { display:none }
+  .roster { display:flex; gap:5px; overflow-x:auto; padding-block:4px; scrollbar-width:none; justify-content:safe center }
+  button.merchant { width:auto; flex:none; display:flex; align-items:center; background:#0b3f53a1; gap:5px; padding:3px 8px; border:1px solid #ffffff25; border-radius:7px; font-size:12px }
+  .merchant.active { border-color:#ffdb85 }
+  .merchant .money,.merchant small { display:none }
+  .merchant strong { font-size:12px }
+  .merchant>b::before { content:"" }
+  .merchant .ship { width:21px; height:21px }
+  .sea { display:grid; grid-template-columns:minmax(0,1fr) 32%; gap:8px; flex:1; container-type:normal; align-items:stretch }
+  .ports { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(3,1fr); align-items:center; gap:2px }
+  .port { position:static; width:100%; translate:none }
+  .land { width:min(8vw,13vh); min-width:0 }
+  .tag { padding:3px 5px 3px 3px; font-size:clamp(10px,1.3vw,13px); max-width:100%; gap:3px }
+  .tag b { font-size:10px; min-width:15px; height:15px }
+  .port-value { font-size:10px; margin-top:4px }
+  .flag { width:21px; height:21px; border-width:1px }
+  .flag .icon { width:13px }
+  .compass,.course { display:none }
+  .boats .ship { width:23px }
+  .boats:has(:nth-child(4)) .ship { width:18px }
+  .boats:has(:nth-child(4)) span+span { margin-left:-10px }
+  .orders { width:calc(100% - 10px); position:static; translate:none; align-self:center; padding:10px; gap:6px }
+  .orders h2 { font-size:20px }
+  .orders p:not(.overline) { font-size:13px }
+  .orders .overline { font-size:10px }
+  .orders .btn { min-height:36px; padding:7px 5px; font-size:14px }
+  .orders .dice { position:static }
+  .die { width:25px; height:25px }
+  .bids { display:grid; gap:5px }
+  .actions,.routes { grid-template-columns:1fr }
+  .route-btn small { font-size:11px }
+}
+
+.receipt { display:none }
+@media (max-width:920px), (orientation:landscape) and (max-height:560px) {
+  .ledger { position:relative }
+  .receipt:not(:empty) {
+    display:block; position:absolute; inset:3px 0; z-index:4;
+    width:100%; padding:0 6px; border-radius:10px; background:#fff4d9;
+    color:#103e53; font-weight:650; font-size:clamp(12px,3.6vw,15px);
+    text-wrap:balance; overflow-wrap:anywhere; line-height:1.2;
+  }
+}
