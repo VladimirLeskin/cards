@@ -1,12 +1,14 @@
 import { playerIdForSeat } from '@deckforge/engine'
-import type { DeckSize, Face, View } from './game.js'
+import { maxPlayers, type DeckSize, type Face, type View } from './game.js'
 import { backSvg, faceSvg } from './cards.js'
 import { icon, mark, masthead, type Icon } from './art.js'
 
-export const first = playerIdForSeat(0), second = playerIdForSeat(1)
+const ids = Array.from({length:maxPlayers(52)},(_,i)=>playerIdForSeat(i))
+export const first = ids[0]!
+const numberOf = (id: string) => ids.indexOf(id)+1
 export type Mode = 'bot' | 'pair' | 'online'
 export const modeTitle = { bot:'С компьютером', pair:'За одним экраном', online:'По сети' }
-export const playerName = (id: string) => id === first ? 'Игрок 1' : 'Игрок 2'
+export const playerName = (id: string) => 'Игрок '+numberOf(id)
 const suits = { clubs:'♣', diamonds:'♦', hearts:'♥', spades:'♠' }
 const suitName = { clubs:'трефы', diamonds:'бубны', hearts:'червы', spades:'пики' }
 const ranks = ['','','Двойка','Тройка','Четвёрка','Пятёрка','Шестёрка','Семёрка','Восьмёрка','Девятка','Десятка','Валет','Дама','Король','Туз']
@@ -27,31 +29,39 @@ export function header(sound:boolean, size?:DeckSize, mode?:Mode, showLog=!!size
       ${tool('rules','Правила','book','Правила')}</nav>`
 }
 
-export function deckSwitch(size:DeckSize) {
-  return `<div class="deck-choice" role="group" aria-label="Размер колоды">
+export const people = (count:number) => count + (count<5?' игрока':' игроков')
+export function deckSwitch(size:DeckSize, count:number) {
+  return `<div class="settings"><div class="deck-choice" role="group" aria-label="Размер колоды">
     ${[36,52].map(n=>`<button type="button" data-ui="deck-${n}" aria-pressed="${n===size}">${quantity(n)}${n===size?icon('check'):''}</button>`).join('')}
-  </div>`
+  </div>
+    <div class="seat-picker" role="group" aria-label="Количество игроков">
+      <span>Игроки</span>
+      ${Array.from({length:maxPlayers(size)-1},(_,i)=>i+2).map(n=>
+        `<button type="button" data-ui="seats-${n}" aria-pressed="${n===count}" aria-label="${people(n)}">${n}</button>`).join('')}
+    </div></div>`
 }
 
-export function menu(size:DeckSize, saved?: {mode:Mode; size:DeckSize}) {
+export function menu(size:DeckSize, count:number, saved?: {mode:Mode; size:DeckSize; count:number}) {
   return `<div class="home${saved?' saved':''}">${masthead()}
     <section class="choices" aria-label="Новая партия">
-      ${saved?`<button type="button" data-ui="continue" class="btn gold resume">${icon('play')}<span>Продолжить<small>${modeTitle[saved.mode]} · ${quantity(saved.size)}</small></span></button>`:''}
+      ${saved?`<button type="button" data-ui="continue" class="btn gold resume">${icon('play')}<span>Продолжить<small>${modeTitle[saved.mode]} · ${quantity(saved.size)} · ${people(saved.count)}</small></span></button>`:''}
       <div class="divider"><span>${saved?'Новая партия':'Колода'}</span></div>
-      ${deckSwitch(size)}
+      ${deckSwitch(size,count)}
       ${button('bot','С компьютером','bot',saved?'outline':'gold')}
-      <div class="two">${button('pair','Вдвоём','people')}${button('online','По сети','online')}</div>
+      <div class="two">${button('pair',count===2?'Вдвоём':'За столом','people')}${button('online','По сети','online')}</div>
     </section>
   </div>`
 }
 
 export const rules = `<div class="guide">
-  <p>Первым избавьтесь от всех карт, когда колода опустеет. Если обе руки опустели одновременно, это ничья.</p>
-  <h3>Раздача</h3><p>По 6 карт каждому. В колоде на 36 карт младшая — шестёрка, на 52 карты — двойка. Старшая — туз. Открытая карта под колодой задаёт козырь и добирается последней.</p>
+  <p>Избавьтесь от всех карт. Когда колода опустеет, игроки с пустой рукой выходят после завершения атаки. Проигрывает тот, кто последним остался с картами. Если вышли все, это ничья.</p>
+  <h3>Раздача</h3><p>Каждый получает 6 карт. С колодой из 36 карт играют от 2 до 6 человек, младшая карта — шестёрка. С колодой из 52 карт — от 2 до 8 человек, младшая карта — двойка. Старшая — туз.</p>
+  <p>Козырь определяет открытая карта под колодой. Её добирают последней. При игре вшестером на 36 карт колода раздаётся целиком, козырь задаёт последняя розданная карта.</p>
   <h3>Атака и защита</h3><p>Первым ходит обладатель младшего козыря на руках. Если козырей нет, начинает случайный игрок. Нажмите на подсвеченную карту, чтобы ею пойти.</p>
   <p>Бейте старшей картой той же масти или козырем. Козырь можно побить только старшим козырем. Чтобы забрать все карты со стола, нажмите «Беру». Это сразу завершит атаку.</p>
   <h3>Подкидывание</h3><p>После каждого ответа можно подкинуть одну карту того же достоинства, что любая из лежащих на столе. Предел — 6 пар и не больше карт, чем было у защитника в начале атаки. Перевода нет.</p>
-  <h3>Следующий ход</h3><p>После «Бито» заходит бывший защитник, после «Беру» — прежний нападающий. Сначала нападающий, затем защитник добирают до шести карт.</p>
+  <h3>Следующий ход</h3><p>Вначале подкидывает тот, кто зашёл. «Пас» передаёт очередь следующему по кругу до конца этой атаки. Когда подкидывать больше некому или достигнут лимит, нажмите «Бито».</p>
+  <p>Сначала добирает нападавший, затем остальные по кругу, защитник — последним. После «Бито» заходит защитник, после «Беру» — следующий за ним. Вышедших пропускают.</p>
   </div>`
 export const joinForm = `<form id="join-form"><label for="invitation">Ссылка или код комнаты</label>
   <input id="invitation" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="2048" placeholder="Вставьте приглашение">
@@ -109,38 +119,64 @@ function hand(v:View, enabled:boolean) {
 export function resultTitle(v:View, mode:Mode) {
   const result=v.outcome
   if (result?.kind!=='victory') return 'Ничья'
-  const id=result.winnerIds[0]
-  return mode==='pair' ? playerName(id)+' победил' : id===v.viewerId?'Вы победили!':'Вы проиграли'
+  if (mode==='pair') return v.players.length===2 ? playerName(result.winnerIds[0]!)+' победил' : 'Партия окончена'
+  return result.winnerIds.includes(v.viewerId)?'Вы победили!':'Вы проиграли'
 }
-function command(v:View,mode:Mode, waiting:string, disconnected:boolean) {
+function command(v:View,mode:Mode, waiting:string, disconnected:boolean, hosting:boolean) {
   const mine = v.viewerId===v.actorId
   const pass = v.moves.find(m=>!m.cardId)
   const canPlay = v.moves.some(m=>m.cardId)
-  const title = waiting || (v.outcome ? resultTitle(v,mode) : !mine ? mode==='bot'?'Компьютер думает…':'Ход соперника'
-    : v.phase==='lead'?'Ваш ход': v.phase==='defend'?canPlay?'Побейте карту':'Нечем побить':canPlay?'Подкиньте карту':'Можно завершить атаку')
-  const hint = waiting||v.outcome||!mine?'':v.phase==='lead'?'Выберите карту для атаки':
-    v.phase==='defend'?canPlay?'Или заберите со стола':'Заберите карты со стола':canPlay?'Или отправьте карты в отбой':'Нажмите «Бито»'
+  const multi = v.players.length>2
+  const out = v.players.some(p=>p.id===v.viewerId && p.out)
+  const actor = v.actorId && playerName(v.actorId)
+  const otherTurn = multi ? actor+(v.phase==='lead'?' заходит':v.phase==='defend'?' отбивается':' подкидывает')
+    : mode==='bot'?'Компьютер думает…':'Ход соперника'
+  const title = waiting || (v.outcome ? resultTitle(v,mode) : !mine ? otherTurn
+    : v.phase==='lead'?'Ваш ход': v.phase==='defend'?canPlay?'Побейте карту':'Нечем побить':
+      canPlay?'Подкиньте карту':v.canFinish?'Можно завершить атаку':'Передайте ход')
+  const target = v.defenderId===v.viewerId?'Вы защищаетесь':playerName(v.defenderId)+' защищается'
+  const hint = waiting||v.outcome?'':!mine ?
+    out ? (hosting?'Вы вышли. Оставьте стол открытым.':'Вы вышли из игры') :
+      multi ? v.phase==='defend' ? (v.attackerId===v.viewerId?'Вы начали атаку':'Атаку начал '+playerName(v.attackerId).toLowerCase()) : target : ''
+    : v.phase==='lead'?multi?target:'Выберите карту для атаки':
+      v.phase==='defend'?canPlay?'Или заберите со стола':'Заберите карты со стола':
+      !v.canFinish?canPlay?'Или уступите очередь':'Нажмите «Пас»':canPlay?'Или отправьте карты в отбой':'Нажмите «Бито»'
   const action = disconnected ? button('room','Комната','online'):
     v.outcome ? button('results','Итог партии','next','gold'):
-    !waiting&&pass ? `<button type="button" class="btn gold" data-move="${escape(pass.id)}">${pass.kind==='finish'?'Бито':'Беру'}</button>`:''
+    !waiting&&pass ? `<button type="button" class="btn gold" data-move="${escape(pass.id)}">${pass.kind==='take'?'Беру':v.canFinish?'Бито':'Пас'}</button>`:''
   return `<div class="command"><div aria-live="polite"><strong>${escape(title)}</strong>${hint?`<small>${hint}</small>`:''}</div>${action}</div>`
 }
 
-export function table(v:View,mode:Mode, waiting='',disconnected=false) {
-  const n=Math.min(12,v.opponentCount)
-  const opponent=mode==='bot'?'Компьютер':mode==='online'?'Соперник':playerName(v.viewerId===first?second:first)
-  const cards=Array.from({length:n},(_,i)=>{
-    const x=n===1?0:i/(n-1)*2-1
-    return `<div class="card down" style="--angle:${x*8}deg;--dip:${x*x*10}px">${back}</div>`
+function opponents(v:View,mode:Mode) {
+  const multi=v.players.length>2
+  const i=v.players.findIndex(p=>p.id===v.viewerId)
+  const rivals=[...v.players.slice(i+1), ...v.players.slice(0,i)]
+  const items = rivals.map(({id,count,out})=>{
+    const n=Math.min(multi?3:12,count)
+    const name=multi||mode==='pair'?playerName(id):mode==='bot'?'Компьютер':'Соперник'
+    const cards=Array.from({length:n},(_,i)=>{
+      const x=n===1?0:i/(n-1)*2-1
+      return `<div class="card down" style="--angle:${x*8}deg;--dip:${x*x*10}px">${back}</div>`
+    }).join('')
+    const active=v.actorId===id
+    const label=name+' · '+(out?'Вышел':quantity(count))+(active?' · Ходит':'')
+    return `<div class="opponent${active?' active':''}${out?' out':''}" data-rival="${escape(id)}" aria-label="${label}">
+      <div class="seat-name">${multi?`<span>${name}</span><b>№${numberOf(id)}</b>`:icon(mode==='bot'?'bot':'people')+name+chip(count)}</div>
+      <div class="op-hand" data-pile="them">${out?icon('check'):cards}</div>
+      ${multi&&!out?chip(count):''}
+    </div>`
   }).join('')
-  return `<div class="board">
-    <div class="opponent">
-      <div class="seat-name">${icon(mode==='bot'?'bot':'people')}${opponent}${chip(v.opponentCount)}</div>
-      <div class="op-hand" data-pile="them" style="--count:${n};--gaps:${Math.max(1,n-1)}">${cards}</div>
-    </div>
+  return multi?`<div class="rivals" style="--seats:${rivals.length}">${items}</div>`:items
+}
+
+export function table(v:View,mode:Mode, waiting='',disconnected=false,hosting=false) {
+  const multi=v.players.length>2
+  const label=mode==='pair'?playerName(v.viewerId):multi?'Вы · №'+numberOf(v.viewerId):'Вы'
+  return `<div class="board${multi?' multi':''}">
+    ${opponents(v,mode)}
     <div class="field">${stock(v)}${pairs(v)}${pile(v)}</div>
-    ${command(v,mode,waiting,disconnected)}
+    ${command(v,mode,waiting,disconnected,hosting)}
     ${hand(v, !waiting && !v.outcome && v.actorId===v.viewerId)}
-    <div class="player-name">${mode==='pair'?playerName(v.viewerId):'Вы'}${chip(v.hand.length)}<i></i>Ход ${v.turn}</div>
+    <div class="player-name">${label}${chip(v.hand.length)}<i></i>Ход ${v.turn}</div>
   </div>`
 }

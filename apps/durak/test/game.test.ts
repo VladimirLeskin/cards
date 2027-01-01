@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chooseBotMove, restoreGame, startGame, type Card, type GameMatch, type View } from '../src/game.js'
+import { chooseBotMove, maxPlayers, restoreGame, startGame, type Card, type GameMatch, type View } from '../src/game.js'
 import { games } from '../src/rules.js'
 
 const copy = (game: GameMatch) => JSON.parse(JSON.stringify(game.save()))
@@ -32,7 +32,7 @@ for (const size of [36, 52] as const) {
     assert.equal(first.moves.length, 6)
     assert.ok(first.moves.every(m => m.kind === 'attack'))
     assert.deepEqual(game.getView(other(first.viewerId)).moves, [])
-    assert.deepEqual(copy(game), { format: 1, size, seed: 0, commands: [] })
+    assert.deepEqual(copy(game), { format: 1, size, seed: 0, playerCount: 2, commands: [] })
   })
 
   test(size + ' карт, другая закрытая рука и порядок колоды не меняют данные наблюдателя', () => {
@@ -214,3 +214,177 @@ test('Восстановление отклоняет неправильный �
   lead.moveId = 'changed'
   assert.notDeepEqual(match.save(), saved)
 })
+
+test('Старое сохранение на двоих без размера стола воспроизводит исходную раздачу и ходы', () => {
+  for (const [size, first, second] of [[36, 'm0-attack-c11', 'm1-defend-c16'], [52, 'm0-attack-c29', 'm1-defend-c34']] as const) {
+    const p = size === 36 ? 'p1' : 'p2'
+    const commands = [{ playerId: p, moveId: first }, { playerId: other(p), moveId: second }]
+    const game = restoreGame({ format: 1, size, seed: 0, commands })
+    assert.equal(game.save().playerCount, 2)
+    assert.equal(actor(game).actorId, p)
+    assert.equal(actor(game).canFinish, true)
+  }
+})
+
+test('Число мест ограничено колодой, у каждого ровно шесть карт и только своя рука', () => {
+  for (const [size, limit] of [[36, 6], [52, 8]] as const) {
+    assert.equal(maxPlayers(size), limit)
+    for (const n of [0, 1, 2.5, limit + 1, Infinity]) {
+      assert.throws(() => startGame(size, 0, n), { code: 'invalidOptions' })
+      assert.throws(() => restoreGame({ ...startGame(size, 0).save(), playerCount: n }), { code: 'invalidSnapshot' })
+    }
+    for (let n = 2; n <= limit; n++) {
+      const game = startGame(size, 0, n)
+      const first = actor(game)
+      assert.equal(first.deckCount, size - 6 * n)
+      assert.equal(first.players.length, n)
+      assert.equal(first.bottom === null, size === n * 6)
+      const all = first.players.map(p => game.getView(p.id))
+      assert.equal(new Set(all.flatMap(v => v.hand.map(face))).size, n * 6)
+      for (const v of all) {
+        assert.deepEqual(v.players, first.players)
+        assert.equal(v.hand.length, 6)
+        assert.equal(v.opponentCount, (n - 1) * 6)
+        assert.equal(v.moves.length, v.viewerId === first.viewerId ? 6 : 0)
+        const encoded = JSON.stringify(v)
+        for (const rival of all) if (rival !== v)
+          for (const c of rival.hand) assert.ok(!encoded.includes(JSON.stringify(c.id)))
+      }
+    }
+  }
+})
+
+test('Шесть мест и 36 карт, масть определяет последняя карта шестого игрока', () => {
+  const players = Array.from({ length: 6 }, (_, i) => ({ name: 'Игрок ' + (i + 1) }))
+  const game = games[36]
+  const match = game.createMatch({ seed: 2, players })
+  const s = match.save(), last = s.zones['hand:p6']!.cardIds.at(-1)!
+  assert.equal(s.trump, game.cards[s.cards[last]!.definitionId]!.data.suit)
+  assert.deepEqual(s.zones.deck!.cardIds, [])
+  assert.ok(match.getView(s.turn.playerIds[0]!).zones.hand.some(c => c.rank === 6 && c.suit === s.trump))
+  assert.throws(() => game.restoreMatch({ ...s, counters: { passes: 1 } }), { code: 'invalidSnapshot' })
+  assert.throws(() => game.restoreMatch({ ...s, turn: { ...s.turn, playerIds: [...s.turn.playerIds].reverse() } }),
+    { code: 'invalidSnapshot' })
+})
+
+function play(game: GameMatch, id: string, action: string) {
+  const v = game.getView(id)
+  const move = v.moves.find(m => m.cardId ? v.hand.some(c => c.id === m.cardId && face(c) === action) : m.kind === action)
+  assert.ok(move && game.submit(id, move.id), id + ' ' + action)
+}
+
+test('Подкидывание по кругу, пас и повтор из сохранения между пасом и «Бито»', () => {
+  const game = startGame(36, 0, 4)
+  play(game, 'p4', '7spades')
+  play(game, 'p1', '12spades')
+  const before = actor(game)
+  assert.equal(before.canFinish, false)
+  play(game, 'p4', 'finish')
+  const after = actor(game)
+  assert.equal(after.actorId, 'p2')
+  assert.equal(after.log.at(-1), 'Игрок 4 пасует')
+  assert.deepEqual(after.table, before.table)
+  assert.deepEqual(after.players, before.players)
+  const saved = copy(game)
+  assert.equal(game.submit('p4', after.moves[0]!.id), false)
+  assert.deepEqual(copy(game), saved)
+  const replay = restoreGame(saved)
+  assert.deepEqual(actor(replay), after)
+  for (const current of [game, replay]) {
+    play(current, 'p2', '12diamonds')
+    play(current, 'p1', '11hearts')
+    play(current, 'p2', '11clubs')
+    play(current, 'p1', '14clubs')
+    assert.equal(actor(current).canFinish, false)
+    play(current, 'p2', 'finish')
+    assert.equal(actor(current).canFinish, true)
+    play(current, 'p3', 'finish')
+    const next = actor(current)
+    assert.equal(next.actorId, 'p1')
+    assert.equal(next.defenderId, 'p2')
+    assert.equal(next.discardCount, 6)
+    assert.equal(next.log.at(-1), 'Игрок 3 объявляет «Бито»')
+    assert.deepEqual(next.players.map(p => p.count), [6, 6, 6, 6])
+  }
+  assert.deepEqual(actor(replay), actor(game))
+})
+
+test('Четыре карты добора на восьмерых, сначала нападавшие и последним защитник', () => {
+  const game = startGame(52, 0, 8)
+  const bottom = actor(game).bottom!
+  play(game, 'p7', '2hearts')
+  play(game, 'p8', '3hearts')
+  play(game, 'p7', '2clubs')
+  play(game, 'p8', '9clubs')
+  play(game, 'p7', 'finish')
+  play(game, 'p1', 'finish')
+  play(game, 'p2', '3diamonds')
+  const take = restoreGame(copy(game))
+  play(take, 'p8', 'take')
+  assert.equal(actor(take).actorId, 'p1')
+  assert.equal(actor(take).deckCount, 1)
+  assert.equal(actor(take).table.length, 0)
+  assert.equal(take.getView('p8').hand.length, 9)
+
+  play(game, 'p8', '8diamonds')
+  for (const id of ['p2', 'p3', 'p4', 'p5', 'p6']) play(game, id, 'finish')
+  const next = actor(game)
+  assert.equal(next.actorId, 'p8')
+  assert.equal(next.deckCount, 0)
+  assert.equal(next.bottom, null)
+  assert.ok(next.hand.some(c => c.id === bottom.id))
+  assert.deepEqual(next.players.map(p => p.count), [6, 6, 6, 6, 6, 6, 6, 4])
+})
+
+for (const [size, n, drawSeed] of [[36, 6, 6], [52, 8, 1]] as const) {
+  test(n + ' игроков, выход после добора, пропуск вышедших и оба исхода', () => {
+    for (const seed of [0, drawSeed]) {
+      const game = startGame(size, seed, n)
+      let step = game.getView('p1'), skipped = false
+      while (!step.outcome) {
+        assert.ok(game.revision < 400)
+        const v = game.getView(step.actorId!)
+        const defender = v.players.find(p => p.id === v.defenderId)!
+        assert.ok(!defender.out && !v.players.find(p => p.id === v.actorId)!.out)
+        assert.equal(v.hand.length + v.opponentCount + v.table.length + v.deckCount + v.discardCount, size)
+        if (v.phase === 'throwIn' && (!defender.count || v.table.length === 12)) {
+          assert.ok(v.canFinish)
+          assert.deepEqual(v.moves.map(m => m.kind), ['finish'])
+        }
+        const move = chooseBotMove(v)
+        assert.ok(game.submit(v.viewerId, move.id))
+        step = game.getView('p1')
+        assert.equal(step.log.length, game.revision)
+        assert.deepEqual(step.log.slice(0, -1), v.log)
+        if (move.cardId || (move.kind === 'finish' && !v.canFinish)) {
+          assert.deepEqual(step.players.map(p => p.out), v.players.map(p => p.out))
+          continue
+        }
+        for (const p of step.players) assert.equal(p.out, !p.count)
+        if (step.outcome) break
+        const start = step.players.findIndex(p => p.id === v.defenderId) + (move.kind === 'take' ? 1 : 0)
+        const circle = [...step.players.slice(start), ...step.players.slice(0, start)]
+        const active = circle.filter(p => !p.out)
+        if (active.length < n) skipped = true
+        assert.equal(step.actorId, active[0]!.id)
+        assert.equal(step.defenderId, active[1]!.id)
+      }
+      assert.ok(skipped)
+      const winners = step.players.filter(p => p.out).map(p => p.id)
+      if (seed === drawSeed) {
+        assert.equal(winners.length, n)
+        assert.deepEqual(step.outcome, { kind: 'draw', reason: 'allOut' })
+      } else {
+        assert.equal(winners.length, n - 1)
+        assert.deepEqual(step.outcome, { kind: 'victory', reason: 'outOfCards', winnerIds: winners })
+      }
+      const replay = restoreGame(copy(game))
+      for (const { id } of step.players) {
+        const final = game.getView(id)
+        assert.deepEqual(final, replay.getView(id))
+        assert.deepEqual(final.moves, [])
+        assert.equal(final.actorId, null)
+      }
+    }
+  })
+}

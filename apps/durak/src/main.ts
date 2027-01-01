@@ -1,10 +1,10 @@
 import { parseInvitation } from '@deckforge/multiplayer'
 import { openPlatform, type Platform } from '@deckforge/platform'
 import { frame, icon } from './art.js'
-import { startGame, restoreGame, chooseBotMove, type GameMatch, type View, type DeckSize } from './game.js'
-import { roomNetwork } from './online.js'
-import { button, curtain, deckSwitch, escape, first, header, joinForm, menu, modeTitle,
-  quantity, playerName, resultTitle, rules, second, table, tool, type Mode } from './ui.js'
+import { maxPlayers, startGame, restoreGame, chooseBotMove, type GameMatch, type View, type DeckSize } from './game.js'
+import { roomNetwork, seats } from './online.js'
+import { button, curtain, deckSwitch, escape, first, header, joinForm, menu, people,
+  quantity, playerName, resultTitle, rules, table, tool, type Mode } from './ui.js'
 import { capture, animate, silence, sound, unlock } from './motion.js'
 import { projectPending } from './preview.js'
 
@@ -16,7 +16,7 @@ document.querySelector<HTMLElement>('#frame')!.innerHTML = frame
 
 const slot = 'deckforge.durak.1'
 type LocalMode = Exclude<Mode, 'online'>
-type Local = { mode:LocalMode; size:DeckSize; game:GameMatch }
+type Local = { mode:LocalMode; size:DeckSize; count:number; game:GameMatch }
 let platform: Platform
 const { Online, createHost, restoreHost } = roomNetwork(token => platform.invite(token))
 type Session = InstanceType<typeof Online>
@@ -25,6 +25,7 @@ let saved: Local | undefined
 let local: Local | undefined
 let view: View | undefined
 let size: DeckSize = 36
+let playerCount = 2
 let passing = false, loading = true, leaving = false, loadId = 0
 let muted = false, toastTimer = 0, botTimer = 0
 let renderedRevision = -1
@@ -42,13 +43,14 @@ function updateBar() {
 function activity() {
   platform.setPlaying(!!view && !view.outcome && !passing && !panel.open && (!online || online.display.connected))
   clearTimeout(botTimer)
-  if (local?.mode==='bot' && view?.actorId===second && !panel.open && !platform.paused) {
+  const actor=view?.actorId
+  if (local?.mode==='bot' && actor && actor!==first && !panel.open && !platform.paused) {
     const current=local.game
     botTimer=window.setTimeout(() => {
       if (local?.game!==current || panel.open || platform.paused) return
-      const bot=current.getView(second)
-      if (bot.actorId===second) playLocal(second, chooseBotMove(bot).id)
-    }, view.table.length ? 1100 : 920)
+      const bot=current.getView(actor)
+      if (bot.actorId===actor) playLocal(actor, chooseBotMove(bot).id)
+    }, view!.table.length ? 1100 : 920)
   }
 }
 function show(title:string, contents:string, name='') {
@@ -72,7 +74,7 @@ function home() {
   renderedRevision=-1
   passing=loading=leaving=false
   updateBar()
-  app.innerHTML=menu(size,saved)
+  app.innerHTML=menu(size,playerCount,saved)
   activity()
 }
 async function loadPersonal() {
@@ -86,7 +88,8 @@ async function loadPersonal() {
       if (!raw || typeof raw!=='object' || !('mode' in raw) || (raw.mode!=='pair' && raw.mode!=='bot') || !('game' in raw))
         throw Error('Некорректная запись')
       const game=restoreGame(raw.game)
-      if (!game.getView(first).outcome) saved={mode:raw.mode,size:game.save().size,game}
+      const v=game.getView(first)
+      if (!v.outcome) saved={mode:raw.mode,size:v.size,count:v.players.length,game}
     }
   } catch {
     if(request===loadId) message('Сохранение недоступно. Можно начать новую партию.')
@@ -95,6 +98,7 @@ async function loadPersonal() {
   loading=false
   if (!online) {
     size=saved?.size ?? size
+    playerCount=saved?.count ?? playerCount
     home()
   }
 }
@@ -112,10 +116,10 @@ function saveLocal() {
 
 function showResults() {
   if (!view?.outcome) return
-  const winner=view.outcome.kind==='victory'?view.outcome.winnerIds[0]:undefined
-  const reason=!winner?'Оба игрока остались без карт.':
-    mode()==='pair'?playerName(winner)+' первым избавился от всех карт.':
-    winner===view.viewerId?'Вы первым избавились от всех карт.':'Соперник первым избавился от всех карт.'
+  const loser=view.players.find(p=>p.count>0)
+  const reason=!loser?'У всех закончились карты.':
+    view.players.length>2||mode()==='pair'?playerName(loser.id)+' остался с картами.':
+    loser.id===view.viewerId?'Соперник избавился от всех карт.':'Вы избавились от всех карт.'
   show(resultTitle(view,mode()),`<p>${reason}</p>
     <p class="meta">Колода · ${quantity(view.size)} &nbsp; / &nbsp; Ходов · ${view.turn}</p>
     ${online?button('leave','Выйти из комнаты','back','gold'):button('again','Сыграть ещё','again','gold')}
@@ -130,7 +134,7 @@ function render(next:View, fresh=false, transition=true) {
     online?.pendingMove?'Подтверждаем ход…':'')
   view=next
   updateBar()
-  app.innerHTML=table(next, mode(), waiting, disconnected)
+  app.innerHTML=table(next, mode(), waiting, disconnected, !!online?.hosting)
   const hand=app.querySelector('.hand-scroll')!
   if(!fresh) hand.scrollLeft=offset
   if (origin && (fresh || previous)) animate(app,origin,previous,next,fresh)
@@ -155,7 +159,7 @@ function startLocal(which:LocalMode) {
   close()
   view=undefined
   passing=false
-  local={mode:which, size, game:startGame(size,seed())}
+  local={mode:which, size, count:playerCount, game:startGame(size,seed(),playerCount)}
   localTurn(true)
   saveLocal()
 }
@@ -167,14 +171,23 @@ function playLocal(playerId:string, id:string) {
 }
 function roomDetails(s:Session) {
   const lobby=s.lobby
+  const table=s.frame?.status
+  const total=lobby?.slots.length ?? table?.team.length
+  const present=lobby?.present ?? table?.present ?? []
   const status=s.info || (s.closed?'Комната закрыта':lobby?
-    lobby.ready ? (s.hosting?'Соперник за столом. Можно начинать.':'Вы за столом. Ведущий начнёт партию.')
-      :s.hosting?'Отправьте ссылку сопернику.':s.picking?'Занимаем место…':
-      !lobby.me&&!lobby.slots.includes(null)?'В комнате нет свободных мест.':'Ожидаем ведущего…'
-    :s.frame ? s.display.connected?'Оба игрока на связи.':'Ждём возвращения соперника…':'Подключаемся…')
-  const count=lobby?.settings.size ?? s.frame?.status.size
+    lobby.ready ? (s.hosting?'Все за столом. Можно начинать.':'Вы за столом. Ведущий начнёт партию.')
+      :s.hosting?'Отправьте одну ссылку всем участникам.':s.picking?'Занимаем место…':
+      !lobby.me&&!lobby.slots.includes(null)?'В комнате нет свободных мест.':'Ждём остальных игроков…'
+    :table ? s.display.connected?'Все действующие игроки на связи.':'Ждём возвращения игроков…':'Подключаемся…')
+  const count=lobby?.settings.size ?? table?.size
+  const me=lobby?.me ?? table?.me
+  const roster=total?seats.slice(0,total).map((id,i)=>{
+    const label='Игрок '+(i+1)+(id===me?' (вы)':'')+(present.includes(id)?' за столом':' не подключён')
+    return `<span aria-label="${label}" class="${present.includes(id)?'joined':''} ${id===me?'self':''}">${i+1}</span>`
+  }).join(''):''
   return `<div class="room-details">
-    ${count?`<p class="meta">Подкидной · ${quantity(count)} · 2 игрока</p>`:''}
+    ${count&&total?`<p class="meta">Подкидной · ${quantity(count)} · За столом ${present.length} из ${total}</p>
+      <div class="roster">${roster}</div>`:''}
     <p role="status">${escape(status)}</p>
     ${s.hosting&&lobby&&!s.closed?`<input id="invite-link" aria-label="Ссылка на комнату" readonly value="${escape(s.invite)}">
       ${button('copy','Скопировать ссылку','copy',lobby.ready?'outline':'gold')}
@@ -188,7 +201,7 @@ function refresh(s:Session) {
   if (s!==online || leaving) return
   if (s.closed) platform.rememberRoom()
   if (!s.hosting && !s.closed && !s.info && !s.picking && s.lobby?.me===null && s.lobby.slots.includes(null))
-    return s.pick('second')
+    return s.pick(seats[s.lobby.slots.indexOf(null)]!)
   if (s.frame?.view) {
     const fresh=renderedRevision===-1
     if(fresh) close()
@@ -228,7 +241,7 @@ function showJoin(invalid=false) {
 }
 function openOnline() {
   if (!platform.canInvite) return show('Игра по сети','<p>Для игры по ссылке откройте «Дурака» на сайте Deckforge по HTTPS.</p>')
-  show('Игра по сети',`${deckSwitch(size)}<p>Создайте стол для двоих и отправьте ссылку сопернику.</p>
+  show('Игра по сети',`${deckSwitch(size,playerCount)}<p>За столом будет ${people(playerCount)}. Для всех гостей действует одна ссылка.</p>
     ${button('host','Создать комнату','online','gold')}
     ${button('join','Войти по ссылке','link')}`,'online')
 }
@@ -246,17 +259,23 @@ async function leaveRoom() {
 }
 function exitRoom() {
   if (!online) return
-  if (online.closed || view?.outcome || !online.frame) return leaveRoom()
+  const spectator=!online.hosting && view?.players.some(p=>p.id===view?.viewerId && p.out)
+  if (spectator || online.closed || view?.outcome || !online.frame) return leaveRoom()
   show(online.hosting?'Закрыть комнату?':'Выйти из комнаты?',
-    '<p>Партия прервётся для обоих игроков.</p>'+button('leave','Подтвердить выход','back','gold')+button('close','Продолжить игру'))
+    '<p>Партия прервётся для всех игроков.</p>'+button('leave','Подтвердить выход','back','gold')+button('close','Продолжить игру'))
 }
 function controls(id:string) {
+  if (id.startsWith('seats-') || id.startsWith('deck-')) {
+    if (id.startsWith('deck-')) size=id==='deck-36'?36:52
+    else playerCount=Number(id.slice(6))
+    playerCount=Math.min(playerCount,maxPlayers(size))
+    app.querySelector('.settings')!.outerHTML=deckSwitch(size,playerCount)
+    const pair=app.querySelector('[data-ui=pair]')!
+    pair.innerHTML=icon('people')+(playerCount===2?'Вдвоём':'За столом')
+    if (panel.open && panel.dataset.name==='online') openOnline()
+    return
+  }
   switch(id) {
-    case 'deck-36': case 'deck-52':
-      size=id==='deck-36'?36:52
-      app.querySelector('.deck-choice')!.outerHTML=deckSwitch(size)
-      if (panel.open && panel.dataset.name==='online') openOnline()
-      break
     case 'close': return close()
     case 'sound':
       muted=!muted
@@ -276,6 +295,7 @@ function controls(id:string) {
       close()
       local=saved
       size=local.size
+      playerCount=local.count
       return localTurn(true)
     case 'reveal': {
       if(!local||!passing) return
@@ -285,9 +305,8 @@ function controls(id:string) {
     }
     case 'log': {
       if(!view) return
-      const names=mode()==='bot'?['Игрок 1 (вы)','Компьютер']:mode()==='online'?
-        view.viewerId===first?['Игрок 1 (вы)','Соперник']:['Соперник','Игрок 2 (вы)']:['Игрок 1','Игрок 2']
-      const lines=view.log.map(line=>line.replace('Игрок 1',names[0]!).replace('Игрок 2',names[1]!))
+      const me=playerName(view.viewerId)
+      const lines=view.log.map(line=>mode()==='pair'?line:line.replace(me,me+' (вы)'))
       return show('История ходов',lines.length?
         `<ol reversed>${lines.reverse().map(line=>`<li>${escape(line)}</li>`).join('')}</ol>`:'<p>Пока сделана только раздача.</p>')
     }
@@ -301,7 +320,7 @@ function controls(id:string) {
     case 'host':
       if (online || !platform.canInvite) return
       platform.rememberRoom({kind:'host'})
-      return enterRoom(createHost({team:['first','second'],host:'first',settings:{size},seed:seed()}))
+      return enterRoom(createHost({team:seats.slice(0,playerCount),host:'first',settings:{size},seed:seed()}))
     case 'room': if(online) show('Комната',roomDetails(online),'room'); return
     case 'start-room': return online?.start()
     case 'copy':

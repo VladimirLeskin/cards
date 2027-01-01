@@ -38,3 +38,23 @@ test('Гость сразу видит известные перемещения
   assert.equal(projectPending(attack, lead.id).table.length, 2)
   assert.equal(projectPending(attack), attack)
 })
+
+test('Пас переходит к следующему нападающему, карты на столе остаются до «Бито»', () => {
+  const match = startGame(36, 0, 4)
+  function play(rank: number) {
+    const v = match.getView(match.getView('p1').actorId!)
+    const card = v.hand.find(c => c.rank === rank && c.suit === 'spades')!
+    assert.ok(match.submit(v.viewerId, v.moves.find(m => m.cardId === card.id)!.id))
+  }
+  play(7)
+  play(12)
+  const before = match.getView('p4')
+  assert.equal(before.canFinish, false)
+  const pass = before.moves.find(m => m.kind === 'finish')!
+  const preview = projectPending(before, pass.id)
+  assert.deepEqual(preview.table, before.table)
+  assert.equal(preview.discardCount, 0)
+  assert.deepEqual(preview.moves, [])
+  assert.ok(match.submit(before.viewerId, pass.id))
+  assert.equal(match.getView('p4').actorId, 'p2')
+})

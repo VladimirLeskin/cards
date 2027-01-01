@@ -4,6 +4,7 @@ import {
 } from '@deckforge/engine'
 
 export type DeckSize = 36 | 52
+export const maxPlayers = (size: DeckSize) => Math.floor(size / 6)
 const suits = ['clubs', 'diamonds', 'hearts', 'spades'] as const
 const symbols = { clubs: '♣', diamonds: '♦', hearts: '♥', spades: '♠' }
 export type Suit = typeof suits[number]
@@ -15,8 +16,10 @@ export type Command =
   | { kind: 'attack' | 'defend'; cardId: string }
   | { kind: 'take' | 'finish' }
 
-type Visible = Omit<MatchView, 'zones' | 'history'> & {
+type Visible = Omit<MatchView, 'zones' | 'history' | 'players'> & {
   actorId: string | null
+  canFinish: boolean
+  players: { id: string; name: string; count: number; out: boolean }[]
   trump: Suit
   phase: Phase
   zones: {
@@ -30,19 +33,28 @@ type Visible = Omit<MatchView, 'zones' | 'history'> & {
   history: { line: string }[]
 }
 
-interface DurakState extends MatchState<never, {
-  action: Command; event: never; cardData: Face; view: Visible
+type EndPlay = { kind: 'endPlay' }
+type Announcement = { kind: 'announcement'; line: string }
+
+interface DurakState extends MatchState<EndPlay, {
+  action: Command; event: Announcement; cardData: Face; view: Visible
 }> {
   readonly trump: Suit
+  counters: { passes: number }
 }
 type S = Position<DurakState>
 type Table = Pick<S, 'zones' | 'order' | 'turn'>
 const hand = (id: string) => 'hand:' + id
 const ids = (s: Table, zone: string) => s.zones[zone]!.cardIds
-const other = (s: Table, player: string) => s.order[0] === player ? s.order[1]! : s.order[0]!
+// The active seats stay fixed until cleanup, even if a player lays down their last card.
+const rotate = (order: readonly string[], i: number) => [...order.slice(i), ...order.slice(0, i)]
 const attacker = (s: Table) => s.turn.playerIds[0]!
-const defender = (s: Table) => other(s, attacker(s))
-const actor = (s: Table) => s.turn.phaseId === 'defend' ? defender(s) : attacker(s)
+const defender = (s: Table) => s.turn.playerIds[1]!
+const attackers = (s: Table) => s.turn.playerIds.filter(id => id !== defender(s))
+const actor = (s: S) => s.turn.phaseId === 'defend' ? defender(s) : attackers(s)[s.counters.passes]!
+const hasRoom = (s: Table) => ids(s, 'table').length < 12 && ids(s, hand(defender(s))).length > 0
+const canFinish = (s: S) => !s.outcome && s.turn.phaseId === 'throwIn' &&
+  (!hasRoom(s) || s.counters.passes === attackers(s).length - 1)
 const phase = (n: number): Phase => n === 0 ? 'lead' : n % 2 ? 'defend' : 'throwIn'
 
 const catalogue: Record<string, CardDefinition<DurakState>> = {}
@@ -59,7 +71,6 @@ const face = (s: Pick<S, 'cards'>, id: string) => definition(s, id).data
 
 function deal(ctx: SetupContext<DurakState>, definitions: string[]): Initial<DurakState> {
   const order = ctx.seats.map(p => p.id)
-  const [a, b] = [order[0]!, order[1]!]
   const players = Object.fromEntries(ctx.seats.map(({ id, name }) => [id, { id, name, resources: {} }]))
   const cards: DurakState['cards'] = {}
   for (const definitionId of definitions) {
@@ -67,25 +78,27 @@ function deal(ctx: SetupContext<DurakState>, definitions: string[]): Initial<Dur
     cards[id] = { id, definitionId, counters: {} }
   }
   const deck = ctx.shuffle(Object.keys(cards))
-  const first: string[] = [], second: string[] = []
-  for (let i = 0; i < 6; i++) {
-    first.push(deck.pop()!)
-    second.push(deck.pop()!)
+  const hands: DurakState['zones'] = {}
+  for (const id of order) hands[hand(id)] = { id: hand(id), ownerId: id, kind: 'hand', cardIds: [] }
+  // With six seats and 36 cards, the very last card dealt determines trumps.
+  let exposed = deck[0]!
+  for (let i = 0; i < 6; i++) for (const id of order) hands[hand(id)]!.cardIds.push(deck.pop()!)
+  if (deck.length) {
+    exposed = deck.pop()!
+    deck.unshift(exposed)
   }
-  const exposed = deck.pop()!
-  deck.unshift(exposed)
   const trump = face({ cards }, exposed).suit
   const lowest = (holding: string[]) => Math.min(...holding.map(id => face({ cards }, id))
     .filter(card => card.suit === trump).map(card => card.rank))
-  const x = lowest(first), y = lowest(second)
-  const lead = x < y ? a : y < x ? b : ctx.shuffle(order)[0]!
+  const ranks = order.map(id => lowest(hands[hand(id)]!.cardIds))
+  const minimum = Math.min(...ranks)
+  const lead = minimum === Infinity ? order.indexOf(ctx.shuffle(order)[0]!) : ranks.indexOf(minimum)
   return {
-    order, players, cards, trump,
-    turn: { number: 1, playerIds: [lead], phaseId: 'lead' },
+    order, players, cards, trump, counters: { passes: 0 },
+    turn: { number: 1, playerIds: rotate(order, lead), phaseId: 'lead' },
     zones: {
       deck: { id: 'deck', kind: 'drawPile', cardIds: deck },
-      [hand(a)]: { id: hand(a), ownerId: a, kind: 'hand', cardIds: first },
-      [hand(b)]: { id: hand(b), ownerId: b, kind: 'hand', cardIds: second },
+      ...hands,
       table: { id: 'table', kind: 'play', cardIds: [] },
       discard: { id: 'discard', kind: 'discard', cardIds: [] },
     },
@@ -105,8 +118,7 @@ function allowed(s: S, p: string, action: Command) {
   const table = ids(s, 'table'), card = face(s, action.cardId)
   if (action.kind === 'defend') return current === 'defend' && beats(card, face(s, table.at(-1)!), s.trump)
   // Each covered pair consumed exactly one card from the defender's starting hand.
-  return current === 'lead' || (current === 'throwIn' && table.length < 12 &&
-    ids(s, hand(defender(s))).length > 0 && table.some(id => face(s, id).rank === card.rank))
+  return current === 'lead' || (current === 'throwIn' && hasRoom(s) && table.some(id => face(s, id).rank === card.rank))
 }
 
 const move = (cardId: string, fromZoneId: string, toZoneId: string): BuiltinEffect =>
@@ -114,18 +126,29 @@ const move = (cardId: string, fromZoneId: string, toZoneId: string): BuiltinEffe
 
 function plan(s: S, p: string, action: Command): Plan<DurakState> {
   if ('cardId' in action) return { effects: [move(action.cardId, hand(p), 'table')] }
+  return { effects: [{ kind: 'endPlay' }] }
+}
+
+function endPlay(s: S) {
+  const take = s.turn.phaseId === 'defend', pass = !take && !canFinish(s)
+  const label = take ? ' забирает карты' : pass ? ' пасует' : ' объявляет «Бито»'
+  const events: Announcement[] = [{ kind: 'announcement', line: s.players[actor(s)]!.name + label }]
+  const passes = (delta: number): BuiltinEffect => ({ kind: 'changeCounter', key: 'passes', delta })
+  if (pass) return { changes: [passes(1)], events }
+
   const table = ids(s, 'table')
-  const target = action.kind === 'take' ? hand(defender(s)) : 'discard'
-  const effects = table.map(id => move(id, 'table', target))
+  const target = take ? hand(defender(s)) : 'discard'
+  const changes = table.map(id => move(id, 'table', target))
+  if (s.counters.passes) changes.push(passes(-s.counters.passes))
   let left = ids(s, 'deck').length
-  for (const who of [attacker(s), defender(s)]) {
+  for (const who of [...attackers(s), defender(s)]) {
     const toZoneId = hand(who)
     const held = ids(s, toZoneId).length + (target === toZoneId ? table.length : 0)
     const count = Math.min(left, Math.max(0, 6 - held))
-    for (let i = 0; i < count; i++) effects.push({ kind: 'draw', fromZoneId: 'deck', toZoneId })
+    for (let i = 0; i < count; i++) changes.push({ kind: 'draw', fromZoneId: 'deck', toZoneId })
     left -= count
   }
-  return { effects }
+  return { changes, events }
 }
 
 function rule<K extends Command['kind']>(kind: K, candidates: (s: S, p: string) => (Command & { kind: K })[]) {
@@ -144,34 +167,32 @@ function advance(s: S): Plan<DurakState> | null {
   const next = phase(ids(s, 'table').length)
   if (s.turn.phaseId === next) return null
   if (next !== 'lead') return { turn: { ...s.turn, phaseId: next }, effects: [] }
-  const lead = s.turn.phaseId === 'defend' ? attacker(s) : defender(s)
-  return { turn: { number: s.turn.number + 1, playerIds: [lead], phaseId: 'lead' }, effects: [] }
+  const start = s.order.indexOf(defender(s)) + (s.turn.phaseId === 'defend' ? 1 : 0)
+  const playerIds = rotate(s.order, start).filter(id => ids(s, hand(id)).length)
+  return { turn: { number: s.turn.number + 1, playerIds, phaseId: 'lead' }, effects: [] }
 }
 
 function outcome(s: S): Outcome | null {
   if (s.queue.length || ids(s, 'deck').length || ids(s, 'table').length) return null
   const empty = s.order.filter(p => !ids(s, hand(p)).length)
-  if (empty.length === 2) return { kind: 'draw', reason: 'bothOut' }
-  return empty.length === 1 ? { kind: 'victory', reason: 'outOfCards', winnerIds: [empty[0]!] } : null
+  if (empty.length === s.order.length) return { kind: 'draw', reason: empty.length === 2 ? 'bothOut' : 'allOut' }
+  return empty.length === s.order.length - 1
+    ? { kind: 'victory', reason: 'outOfCards', winnerIds: [empty[0]!, ...empty.slice(1)] } : null
 }
 
-// One public line per command, even when a cleanup moves twelve cards and refills both hands.
+// One public line per command, even when cleanup moves twelve cards and refills several hands.
 function history(s: S) {
   const log: { line: string }[] = []
-  let lastAttacker = '', count = 0
+  let count = 0
   for (const event of s.history) {
+    if (event.kind === 'announcement') log.push({ line: event.line })
     if (event.kind !== 'cardMoved') continue
     if (event.toZoneId === 'table') {
       const player = s.players[s.zones[event.fromZoneId]!.ownerId!]!.name
-      if (!count) lastAttacker = player
       const verb = count === 0 ? 'атакует' : count % 2 ? 'бьёт' : 'подкидывает'
       log.push({ line: player + ' ' + verb + ' · ' + definition(s, event.cardId).name })
       count++
-    } else if (count && event.fromZoneId === 'table') {
-      const ownerId = s.zones[event.toZoneId]!.ownerId
-      log.push({ line: ownerId ? s.players[ownerId]!.name + ' забирает карты' : lastAttacker + ' объявляет «Бито»' })
-      count = 0
-    }
+    } else if (event.fromZoneId === 'table') count = 0
   }
   return log
 }
@@ -180,12 +201,16 @@ function view(s: S, viewerId: string): Visible {
   const show = (id: string) => ({ id, ...face(s, id) })
   const deck = ids(s, 'deck'), table = ids(s, 'table')
   const order = (c: Card) => (c.suit === s.trump ? suits.length : suits.indexOf(c.suit)) * 16 + c.rank
+  const players = s.order.map(id => {
+    const count = ids(s, hand(id)).length
+    return { id, name: s.players[id]!.name, count, out: s.outcome ? !count : !s.turn.playerIds.includes(id) }
+  })
   return {
     viewerId, actorId: s.outcome ? null : actor(s), turn: s.turn, phase: s.turn.phaseId as Phase, trump: s.trump,
-    players: s.order.map(id => ({ id, name: s.players[id]!.name })),
+    players, canFinish: canFinish(s),
     zones: {
       hand: ids(s, hand(viewerId)).map(show).sort((a, b) => order(a) - order(b)),
-      opponentCount: ids(s, hand(other(s, viewerId))).length,
+      opponentCount: players.reduce((n, p) => n + (p.id === viewerId ? 0 : p.count), 0),
       table: table.map(show), deckCount: deck.length, bottom: deck.length ? show(deck[0]!) : null,
       discardCount: ids(s, 'discard').length,
     },
@@ -196,7 +221,7 @@ function view(s: S, viewerId: string): Visible {
 function config(size: DeckSize): GameConfig<DurakState> {
   const cards = Object.fromEntries(Object.entries(catalogue).filter(([, c]) => size === 52 || c.data.rank >= 6))
   return {
-    name: 'Подкидной дурак', playerCount: { min: 2, max: 2 }, resources: {}, cards,
+    name: 'Подкидной дурак', playerCount: { min: 2, max: maxPlayers(size) }, resources: {}, cards,
     phases: {
       lead: { id: 'lead', name: 'Заход' }, defend: { id: 'defend', name: 'Защита' },
       throwIn: { id: 'throwIn', name: 'Подкидывание' },
@@ -208,15 +233,35 @@ function config(size: DeckSize): GameConfig<DurakState> {
       take: rule('take', () => [{ kind: 'take' }]),
       finish: rule('finish', () => [{ kind: 'finish' }]),
     },
+    effectHandlers: {
+      endPlay: {
+        validate: (v): v is EndPlay => !!v && typeof v === 'object' && 'kind' in v &&
+          v.kind === 'endPlay' && Object.keys(v).length === 1,
+        resolve: ({ state }) => endPlay(state),
+      },
+    },
+    events: {
+      announcement: {
+        validate: (v): v is Announcement => !!v && typeof v === 'object' && 'kind' in v &&
+          v.kind === 'announcement' && 'line' in v && typeof v.line === 'string' && Object.keys(v).length === 2,
+        view: e => ({ line: e.line }),
+      },
+    },
     view, advance, outcome,
     validateState(s, issue): s is S {
       const trump = s.trump
       if (trump !== 'hearts' && trump !== 'diamonds' && trump !== 'clubs' && trump !== 'spades') return issue('trump')
-      if (s.order.length !== 2 || s.turn.playerIds.length !== 1 || !s.order.includes(attacker(s))) return issue('turn')
+      const active = s.turn.playerIds
+      if (s.order.length !== Object.keys(s.players).length || active.length < 2 ||
+          rotate(s.order, s.order.indexOf(attacker(s))).filter(id => active.includes(id))
+            .some((id, i) => active[i] !== id)) return issue('turn')
+      const passes = s.counters?.passes
+      if (passes === undefined || !Number.isInteger(passes) || passes < 0 || passes > active.length - 2 ||
+          (passes && (s.turn.phaseId === 'lead' || s.outcome))) return issue('counters', 'passes')
       if (s.pending || s.queue.length) return issue('queue')
-      const expected = { deck: 'drawPile', table: 'play', discard: 'discard',
-        [hand(s.order[0]!)]: 'hand', [hand(s.order[1]!)]: 'hand' }
-      if (Object.keys(s.zones).length !== 5) return issue('zones')
+      const expected: Record<string, string> = { deck: 'drawPile', table: 'play', discard: 'discard' }
+      for (const id of s.order) expected[hand(id)] = 'hand'
+      if (Object.keys(s.zones).length !== 3 + s.order.length) return issue('zones')
       for (const [id, kind] of Object.entries(expected)) {
         const zone = s.zones[id]
         if (zone?.kind !== kind || zone.ownerId !== s.order.find(p => hand(p) === id)) return issue('zones', id)
@@ -226,11 +271,18 @@ function config(size: DeckSize): GameConfig<DurakState> {
           new Set(copies.map(c => c.definitionId)).size !== size ||
           Object.values(s.zones).reduce((n, z) => n + z.cardIds.length, 0) !== size) return issue('cards')
       const table = ids(s, 'table'), deck = ids(s, 'deck')
-      if (deck.length > size - 12 || deck.length && face(s, deck[0]!).suit !== trump) return issue('zones', 'deck')
+      if (deck.length > size - 6 * s.order.length || deck.length && face(s, deck[0]!).suit !== trump)
+        return issue('zones', 'deck')
       if (ids(s, 'discard').length % 2) return issue('zones', 'discard')
-      const attackHand = ids(s, hand(attacker(s))).length, defendHand = ids(s, hand(defender(s))).length
+      for (const id of s.order) {
+        const held = ids(s, hand(id)).length
+        if (!active.includes(id) && (held || deck.length)) return issue('turn', 'playerIds')
+        if (active.includes(id) && !held && !table.length && !s.outcome) return issue('zones', hand(id))
+      }
+      const defendHand = ids(s, hand(defender(s))).length
       if (table.length > 12 || (table.length % 2 && !defendHand)) return issue('zones', 'table')
-      if (deck.length && (attackHand + Math.ceil(table.length / 2) < 6 ||
+      const owed = attackers(s).reduce((sum, id) => sum + Math.max(0, 6 - ids(s, hand(id)).length), 0)
+      if (deck.length && (owed > Math.ceil(table.length / 2) ||
           defendHand + Math.floor(table.length / 2) < 6)) return issue('zones')
       for (const [i, id] of table.entries()) {
         const card = face(s, id)
@@ -242,11 +294,12 @@ function config(size: DeckSize): GameConfig<DurakState> {
             (s.turn.phaseId === 'defend' && !defendHand)) return issue('outcome')
         const empty = s.order.filter(id => !ids(s, hand(id)).length)
         if (s.outcome.kind === 'draw')
-          return (empty.length === 2 && s.outcome.reason === 'bothOut') || issue('outcome')
-        return (s.outcome.kind === 'victory' && s.outcome.reason === 'outOfCards' && empty.length === 1 &&
-          s.outcome.winnerIds.length === 1 && s.outcome.winnerIds[0] === empty[0]) || issue('outcome')
+          return (empty.length === s.order.length && s.outcome.reason === (empty.length === 2 ? 'bothOut' : 'allOut')) ||
+            issue('outcome')
+        return (s.outcome.kind === 'victory' && s.outcome.reason === 'outOfCards' && empty.length === s.order.length - 1 &&
+          s.outcome.winnerIds.length === empty.length && s.outcome.winnerIds.every((id, i) => id === empty[i])) ||
+          issue('outcome')
       }
-      if (!table.length && (!attackHand || !defendHand)) return issue('outcome')
       return s.turn.phaseId === phase(table.length) || issue('turn', 'phaseId')
     },
   }

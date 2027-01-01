@@ -20,15 +20,18 @@ type Envelope = Record<string, unknown> & { status: RoomStatus & Record<string, 
 // Only a guest consumes a network frame. The adapter checks the game-specific
 // settings, view and optional animation after these common invariants.
 export function isRoomFrame(value: unknown, limits: { min: number; max: number },
-  knownSeat: (id: string) => boolean): value is Envelope {
+  knownSeat: (id: string) => boolean, { allowAbsentGuests = false } = {}): value is Envelope {
   if (!record(value) || !record(value.status) || !natural(value.revision) || !plain(value)) return false
-  const { team, me, bots, host, present, started } = value.status
+  const { team, me, bots, host, present, started, canContinue } = value.status
   if (!Array.isArray(team) || team.length < limits.min || team.length > limits.max ||
     new Set(team).size !== team.length || !team.every(id => text(id) && knownSeat(id)) ||
     !team.includes(me) || !team.includes(host) || me === host ||
     !Array.isArray(bots) || !Array.isArray(present) || !present.includes(host) || !present.includes(me) ||
     new Set(present).size !== present.length || new Set(bots).size !== bots.length ||
     !bots.every(id => team.includes(id) && !present.includes(id)) || !present.every(id => team.includes(id))) return false
+  // Adapters opting in must also check which players are out in their own view.
+  if (canContinue !== undefined && (!allowAbsentGuests || canContinue !== true ||
+    !started || present.length + bots.length === team.length)) return false
   if (!started) return started === false && value.view === undefined && value.revision === 0
   return started === true && record(value.view) && Array.isArray(value.view.log) && value.view.log.every(text)
 }

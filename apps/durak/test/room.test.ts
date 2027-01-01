@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isRoomFrame } from '@deckforge/multiplayer'
 import { chooseBotMove, startGame, type DeckSize } from '../src/game.js'
-import { isFrame, Room, roomNetwork } from '../src/online.js'
+import { isFrame, Room, roomNetwork, seats } from '../src/online.js'
 
-function open(size: DeckSize) {
-  const room = new Room(startGame(size, 17))
-  assert.equal(room.start(), false)
-  room.setPresent('second', true)
+function open(size: DeckSize, playerCount = 2) {
+  const room = new Room(startGame(size, 17, playerCount))
+  assert.deepEqual(room.guests, seats.slice(1, playerCount))
+  for (const id of room.guests) {
+    assert.equal(room.start(), false)
+    room.setPresent(id, true)
+  }
   const lobby = room.frame('second')
   assert.ok(isFrame(lobby))
   assert.equal(lobby.status.size, size)
@@ -15,12 +19,20 @@ function open(size: DeckSize) {
   return room
 }
 
-test('Сетевой стол рассчитан на двух участников и колоду из 36 или 52 карт', () => {
+test('Сетевой стол вмещает от двух до шести участников с 36 картами и до восьми с 52', () => {
   const { createHost } = roomNetwork(token => token)
-  const params = { team: ['first', 'second'], host: 'first', seed: 1, settings: { size: 36 as const } }
-  assert.doesNotThrow(() => createHost(params))
-  for (const team of [['first'], ['first', 'other'], ['first', 'first'], ['first', 'second', 'third']])
+  const params = { team: seats.slice(0, 3), host: 'first', seed: 1, settings: { size: 36 as const } }
+  for (const [size, max] of [[36, 6], [52, 8]] as const) {
+    for (let n = 2; n <= max; n++) {
+      const { draft } = createHost({ ...params, team: seats.slice(0, n), settings: { size } })
+      assert.equal(draft.seats.length, n)
+    }
+    const oversized = [...seats, 'ninth'].slice(0, max + 1)
+    assert.throws(() => createHost({ ...params, team: oversized, settings: { size } }))
+  }
+  for (const team of [['first'], ['first', 'other'], ['first', 'first'], ['first', 'third', 'second']])
     assert.throws(() => createHost({ ...params, team }))
+  assert.throws(() => createHost({ ...params, host: 'second' }))
   assert.throws(() => createHost({ ...params, settings: { size: 40 as DeckSize } }))
   assert.throws(() => createHost({ ...params, bots: new Set(['second']) }))
 })
@@ -44,6 +56,70 @@ test('Кадр гостя содержит его руку, публичные �
     { moves: [{ kind: 'attack', id: 'm', cardId: host.view!.hand[0]!.id }] },
   ]) assert.equal(isFrame({ ...guest, view: { ...view, ...patch } }), false)
   assert.ok(isFrame({ ...guest, view: { ...view, log: [] } }), 'В ответе может быть только дополнение к журналу')
+})
+
+test('Каждое место получает свою руку и только общедоступные сведения о других игроках', () => {
+  const room = open(52, 8)
+  const frame = room.frame('eighth'), view = frame.view!
+  assert.equal(view.viewerId, 'p8')
+  assert.equal(view.opponentCount, 42)
+  assert.equal(view.deckCount, 4)
+  assert.ok(isFrame(frame))
+  const [first, ...others] = view.players
+  for (const changes of [
+    { count: 5 }, { id: 'p2' }, { out: true }, { hand: room.frame('first').view!.hand },
+  ]) {
+    const players = [{ ...first, ...changes }, ...others]
+    assert.equal(isFrame({ ...frame, view: { ...view, players } }), false)
+  }
+  for (const changes of [
+    { me: 'seventh' }, { size: 36 }, { team: [...seats].reverse() },
+    { bots: ['second'], present: seats.filter(s => s !== 'second') },
+  ]) assert.equal(isFrame({ ...frame, status: { ...frame.status, ...changes } }), false)
+  for (const changes of [
+    { attackerId: 'p9' }, { defenderId: view.attackerId }, { actorId: view.defenderId },
+    { canFinish: true }, { players: others }, { opponentCount: 6 },
+  ]) assert.equal(isFrame({ ...frame, view: { ...view, ...changes } }), false)
+  const restored = Room.restore(JSON.parse(JSON.stringify(room.save())))
+  assert.equal(restored.ready, false)
+  for (const id of room.guests) restored.setPresent(id, true)
+  assert.deepEqual(restored.frame('eighth'), frame)
+})
+
+test('Отсутствовать может только выбывший гость, потеря действующего игрока останавливает стол', () => {
+  const room = open(36, 6)
+  let view = room.frame('first').view!
+  for (let i = 0; i < 150 && !view.players.some(p => p.out); i++) {
+    const actor = seats[view.players.findIndex(p => p.id === view.actorId)]!
+    assert.ok(room.play(actor, i, chooseBotMove(room.frame(actor).view!).id))
+    view = room.frame('first').view!
+  }
+  const out = seats[view.players.findIndex(p => p.out)]!
+  const actor = seats[view.players.findIndex(p => p.id === view.actorId)]!
+  const active = seats[view.players.findIndex((p, i) => i > 0 && !p.out && p.id !== view.actorId)]!
+  assert.ok(room.guests.includes(out) && room.guests.includes(actor) && room.guests.includes(active))
+  room.setPresent(out, false)
+  assert.equal(room.ready, true)
+  const frame = room.frame(actor)
+  assert.equal(frame.status.canContinue, true)
+  assert.ok(isFrame(frame))
+  assert.equal(isRoomFrame(frame, { min: 2, max: 8 }, () => true), false, 'Другие игры должны разрешить это явно')
+  const withoutHost = frame.status.present.filter(id => id !== room.host)
+  assert.equal(isFrame({ ...frame, status: { ...frame.status, present: withoutHost } }), false)
+  const move = chooseBotMove(frame.view!).id
+  assert.equal(room.play(out, frame.revision, move), false)
+  room.setPresent(active, false)
+  const paused = room.frame(actor)
+  assert.equal(room.ready, false)
+  assert.ok(isFrame(paused))
+  assert.equal(paused.status.canContinue, undefined)
+  assert.equal(isFrame({ ...paused, status: { ...paused.status, canContinue: true } }), false)
+  assert.equal(room.play(actor, frame.revision, move), false)
+  room.setPresent(active, true)
+  assert.ok(room.play(actor, frame.revision, move))
+  room.setPresent(out, true)
+  assert.equal(room.frame(out).revision, frame.revision + 1)
+  assert.equal(room.frame(out).status.canContinue, undefined)
 })
 
 test('Загрузка посреди защиты сохраняет стол и ревизию, ход без гостя и устаревшие команды отклоняются', () => {
@@ -71,30 +147,38 @@ test('Загрузка посреди защиты сохраняет стол �
   assert.equal(loaded.frame('first').revision, 2)
 })
 
-for (const size of [36, 52] as const) {
-  test('Полная сетевая партия, ' + size + ' карт, приватность обеих рук и общий итог', () => {
-    const room = open(size)
+for (const [size, playerCount] of [[36, 2], [52, 2], [36, 3], [36, 6], [52, 8]] as const) {
+  test('Полная сетевая партия, ' + size + ' карт, игроков ' + playerCount + ', приватность рук и общий итог', () => {
+    const room = open(size, playerCount)
     for (let revision = 0; revision < 500; revision++) {
       const host = room.frame('first').view!
-      const raw: unknown = JSON.parse(JSON.stringify(room.frame('second', true)))
-      assert.ok(isFrame(raw), 'Неверный кадр ' + revision)
-      const guest = raw.view!
-      assert.equal(raw.revision, revision)
-      assert.equal(host.hand.length, guest.opponentCount)
-      assert.equal(guest.hand.length, host.opponentCount)
-      assert.ok(host.hand.every(c => !guest.hand.some(other => c.id === other.id)))
-      assert.deepEqual(host.table, guest.table)
-      assert.deepEqual(host.bottom, guest.bottom)
-      assert.deepEqual(host.log, guest.log)
-      assert.deepEqual(host.outcome, guest.outcome)
+      const views = [host, ...room.guests.map(id => {
+        const raw: unknown = JSON.parse(JSON.stringify(room.frame(id, true)))
+        assert.ok(isFrame(raw), 'Неверный кадр ' + revision + ' места ' + id)
+        assert.equal(raw.revision, revision)
+        const guest = raw.view!
+        assert.deepEqual(guest.players, host.players)
+        assert.deepEqual(guest.table, host.table)
+        assert.deepEqual(guest.bottom, host.bottom)
+        assert.deepEqual(guest.log, host.log)
+        assert.deepEqual(guest.outcome, host.outcome)
+        return guest
+      })]
+      const cards = views.flatMap(v => v.hand.map(c => c.id))
+      assert.equal(new Set(cards).size, cards.length)
+      for (const v of views) {
+        assert.equal(v.opponentCount, cards.length - v.hand.length)
+        if (v.viewerId !== host.actorId) assert.deepEqual(v.moves, [])
+      }
       if (host.outcome) {
-        assert.deepEqual(host.moves, [])
-        assert.deepEqual(guest.moves, [])
+        assert.equal(host.actorId, null)
+        if (host.outcome.kind === 'victory') assert.equal(host.outcome.winnerIds.length, playerCount - 1)
         return
       }
-      const [active, waiting] = host.actorId === 'p1' ? [host, guest] : [guest, host]
-      assert.deepEqual(waiting.moves, [])
-      assert.ok(room.play(active.viewerId === 'p1' ? 'first' : 'second', revision, chooseBotMove(active).id))
+      const index = views.findIndex(v => v.viewerId === host.actorId)
+      const move = chooseBotMove(views[index]!).id
+      assert.equal(room.play(seats[(index + 1) % playerCount]!, revision, move), false)
+      assert.ok(room.play(seats[index]!, revision, move))
     }
     assert.fail('Партия не завершилась')
   })

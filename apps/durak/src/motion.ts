@@ -18,8 +18,9 @@ export function capture(app: HTMLElement) {
   }
   const cards = new Map(Array.from(app.querySelectorAll<HTMLElement>('[data-face]'),
     node => [node.dataset.face!, position(node)] as const))
-  const backs = Array.from(app.querySelectorAll<HTMLElement>('.op-hand .down'), position)
-  return { cards, backs, deck: get('.draw-pile .stack') ?? get('.draw-pile .exposed') ?? get('.draw-pile .ghost'),
+  const rivals = new Map(Array.from(app.querySelectorAll<HTMLElement>('[data-rival]'),
+    seat => [seat.dataset.rival!, Array.from(seat.querySelectorAll<HTMLElement>('.down'), position)] as const))
+  return { cards, rivals, deck: get('.draw-pile .stack') ?? get('.draw-pile .exposed') ?? get('.draw-pile .ghost'),
     discard: get('[data-pile="discard"]') }
 }
 
@@ -78,32 +79,38 @@ export function animate(app: HTMLElement, origin: Layout, previous: View | undef
   if (!now) return
   if (fresh || !previous || previous.viewerId !== next.viewerId) {
     // Do not simulate another deal on reload or after passing the device.
-    if (!now.deck || next.turn !== 1 || next.table.length || next.deckCount !== next.size - 12) return
+    const seats = next.players.length
+    if (!now.deck || next.turn !== 1 || next.table.length || next.deckCount !== next.size - 6 * seats) return
     const deck = now.deck
-    now.backs.forEach((to, i) => fly(app, deck, to, null, null, i * 74, 245, to.node))
+    // One round takes the same time at a full table as it does with two seats.
+    let offset = 0
+    for (const backs of now.rivals.values()) {
+      backs.forEach((to, i) => fly(app, deck, to, null, null, i * 74 + offset, 245, to.node))
+      offset += 74 / seats
+    }
     next.hand.forEach((c, i) => {
       const to = now.cards.get(c.id)
-      if (to) fly(app, deck, to, null, c, i * 74 + 37, 285, to.node)
+      if (to) fly(app, deck, to, null, c, i * 74 + offset, 285, to.node)
     })
     return
   }
   const closes = previous.table.length > 0 && !next.table.length
   const discard = next.discardCount > previous.discardCount
-  const takenByThem = closes && !discard && previous.actorId !== next.viewerId
+  const taker = closes && !discard ? previous.defenderId : null
   const refill = next.deckCount < previous.deckCount
   const stock = origin.deck ?? now.deck
   const pause = closes ? 195 : 0
   const oldHand = new Set(previous.hand.map(c => c.id))
   const oldTable = new Set(previous.table.map(c => c.id))
-  const back = now.backs.at(-1)
-  if (closes && (discard || takenByThem)) {
-    const destination = discard ? now.discard : back
-    if (destination) previous.table.forEach((card, i) => {
+  const oldCounts = new Map(previous.players.map(p => [p.id, p.count]))
+  if (closes && taker !== next.viewerId) {
+    const backs = taker ? now.rivals.get(taker) : undefined
+    const held = taker ? oldCounts.get(taker) ?? 0 : 0
+    previous.table.forEach((card, i) => {
       const from = origin.cards.get(card.id)
-      if (!from) return
-      const slot = now.backs[previous.opponentCount + i]
-      const to = takenByThem && slot ? slot : destination
-      fly(app, from, to, card, null, i * 17, 290, takenByThem ? slot?.node : undefined)
+      const slot = backs?.[held + i]
+      const to = discard ? now.discard : slot ?? backs?.at(-1)
+      if (from && to) fly(app, from, to, card, null, i * 17, 290, slot?.node)
     })
   }
   next.table.forEach(card => {
@@ -112,7 +119,7 @@ export function animate(app: HTMLElement, origin: Layout, previous: View | undef
     if (from && oldTable.has(card.id)) slide(from, to)
     else if (from && oldHand.has(card.id)) fly(app, from, to, card, card, 0, 275, to.node)
     else {
-      const source = origin.backs.at(-1)
+      const source = previous.actorId && origin.rivals.get(previous.actorId)?.at(-1)
       if (source) fly(app, source, to, null, card, 0, 310, to.node)
     }
   })
@@ -124,12 +131,22 @@ export function animate(app: HTMLElement, origin: Layout, previous: View | undef
     else if (from) slide(from, to)
     else if (stock && refill) fly(app, stock, to, null, card, pause + 42 * drawn++, 300, to.node)
   })
-  const added = previous.opponentCount + (takenByThem ? previous.table.length : 0)
-  now.backs.forEach((to, i) => {
-    const from = origin.backs[i]
-    if (from) slide(from, to)
-    else if (stock && refill && i >= added) fly(app, stock, to, null, null, pause + 42 * (i - added), 270, to.node)
-  })
+  for (const { id, count } of next.players) {
+    const backs = now.rivals.get(id)
+    if (!backs?.length) continue
+    const before = origin.rivals.get(id)
+    backs.forEach((to, i) => {
+      const from = before?.[i]
+      if (from) slide(from, to)
+    })
+    if (!stock || !refill) continue
+    // A compact fan can show fewer backs than the rival's actual hand.
+    const held = (oldCounts.get(id) ?? count) + (taker === id ? previous.table.length : 0)
+    for (let i = held; i < count; i++) {
+      const to = backs[i] ?? backs.at(-1)!
+      fly(app, stock, to, null, null, pause + 42 * (i - held), 270, backs[i]?.node)
+    }
+  }
 }
 
 let audio: AudioContext | undefined

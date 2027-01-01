@@ -104,7 +104,8 @@ class Session<F extends Frame, S extends object> {
   get pendingMove() { return this.pending }
   get display() {
     const s = this.frame?.status
-    const connected = !!s && !this.info && !this.closed && s.team.every(h => s.bots.includes(h) || s.present.includes(h))
+    const connected = !!s && !this.info && !this.closed && s.present.includes(s.host) &&
+      (s.canContinue === true || s.team.every(h => s.bots.includes(h) || s.present.includes(h)))
     return { host: this.hosting, connected, sending: !!this.pending }
   }
 
@@ -316,7 +317,11 @@ class Session<F extends Frame, S extends object> {
       // Replaying a declined request after the winner leaves must not claim
       // the hero on the loser's behalf. Only a fresh click gets a new ID.
       const id = text(data.pickId) && data.pickId.length <= 64 ? data.pickId : String(data.stamp)
-      const changed = pick && id !== link.pickId && choose(draft, peer, pick)
+      // For numbered seats two guests can request the same spot concurrently.
+      // Assign the first vacancy on the host and never move a seated guest.
+      const target = this.options.fixedSeats
+        ? !seat && this.options.heroes[draft.seats.indexOf(null)] : pick
+      const changed = pick && target && id !== link.pickId && choose(draft, peer, target)
       if (pick) link.pickId = id
       if (changed || (rejoined && seat)) this.publishLobby(peer, pick)
       else if (rejoined || pick || data.version !== this.version) this.sendLobby(peer, link, pick)
@@ -369,10 +374,11 @@ class Session<F extends Frame, S extends object> {
     if (data.lobby && !this.frame) {
       if (!isLobby(data.lobby, this.options)) return
       const choice = this.picking
-      if (choice && ((choice === data.pick && this.pickId === data.pickId) || data.lobby.me === choice)) {
+      if (choice && ((choice === data.pick && this.pickId === data.pickId) || data.lobby.me === choice ||
+          (this.options.fixedSeats && data.lobby.me))) {
         this.picking = undefined
         window.clearTimeout(this.resendTimer)
-        if (data.lobby.me !== choice) this.warn('Герой уже занят. Выберите другого.')
+        if (!this.options.fixedSeats && data.lobby.me !== choice) this.warn('Герой уже занят. Выберите другого.')
       }
       this.lobby = data.lobby
       this.version = data.version

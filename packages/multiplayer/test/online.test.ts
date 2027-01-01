@@ -25,7 +25,8 @@ class CounterRoom extends HostedRoom<View, Settings> {
 }
 
 const setupRoom = { team: ['a','b'], host: 'a', settings: { mode: 'count' }, seed: 1 }
-const app = (namespace: string, formatInvite?: (token: string) => string) => multiplayer<F, Settings>({
+const app = (namespace: string, formatInvite?: (token: string) => string, fixedSeats = false) => multiplayer<F, Settings>({
+  fixedSeats,
   heroes: ['a','b','c'], limits: { min: 2, max: 3 },
   isSettings: (value: unknown): value is Settings =>
     !!value && typeof value === 'object' && 'mode' in value && value.mode === 'count',
@@ -351,4 +352,24 @@ test('Две игры в одной вкладке восстанавливаю�
   assert.equal(first.room!.frame('a').view!.total, 1)
   assert.ok(!first.room!.ready)
   assert.ok(!next.room)
+})
+
+test('При одновременном входе на одно место ведущий распределяет гостей по свободным местам', t => {
+  const { open } = setup(t)
+  const api = app('test.fixed', undefined, true)
+  assert.throws(() => api.createHost({ ...setupRoom, team: ['a','c','b'] }))
+  const source = api.createHost({ ...setupRoom, team: ['a','b','c'] })
+  const wire = new Wire(), host = open(api, source, wire)
+  const send = (peer: string, stamp: number, extra: Message) => wire.receiveFrom(peer.repeat(64),
+    { app: 'test.fixed', tab: peer, stamp, room: source.token.slice(65), ...extra })
+  send('a', 1, { pick: 'b' })
+  send('b', 1, { pick: 'b' })
+  assert.deepEqual(host.lobby?.slots, ['a','b','c'])
+  assert.ok(host.lobby?.ready)
+  send('a', 2, { leave: true })
+  send('b', 2, { pick: 'b' })
+  assert.deepEqual(host.lobby?.slots, ['a',null,'c'])
+  send('c', 1, { pick: 'c' })
+  assert.deepEqual(host.lobby?.slots, ['a','b','c'])
+  assert.ok(host.lobby?.ready)
 })

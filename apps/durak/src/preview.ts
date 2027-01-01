@@ -8,6 +8,6 @@ export function projectPending(v: View, pendingId?:string): View {
   const card = move?.cardId && v.hand.find(c=>c.id===move.cardId)
   if (card) return { ...v, moves:[], hand:v.hand.filter(c=>c!==card), table:[...v.table,card] }
   if (move?.kind==='take') return { ...v, moves:[], table:[], hand:[...v.hand,...v.table] }
-  if (move?.kind==='finish') return { ...v, moves:[], table:[], discardCount:v.discardCount+v.table.length }
+  if (move?.kind==='finish' && v.canFinish) return { ...v, moves:[], table:[], discardCount:v.discardCount+v.table.length }
   return { ...v, moves:[] }
 }

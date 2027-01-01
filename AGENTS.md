@@ -11,7 +11,7 @@
 | Задача | С чего начать |
 | --- | --- |
 | Минимальная игра, раздача, автоматическое сравнение | [«Пьяница»](apps/drunkard/src/game.ts) и [тесты](apps/drunkard/test/game.test.ts) |
-| Две закрытые руки, варианты колоды, комната на двоих | [Правила «Дурака»](apps/durak/src/rules.ts), [бот](apps/durak/src/bot.ts), [повтор команд](apps/durak/src/game.ts), [комната и проверка кадров](apps/durak/src/online.ts) |
+| Закрытые руки, варианты колоды, автоматическая рассадка и выход игроков | [Правила «Дурака»](apps/durak/src/rules.ts), [бот](apps/durak/src/bot.ts), [повтор команд](apps/durak/src/game.ts), [комната и проверка кадров](apps/durak/src/online.ts) |
 | Реакции карт, составной эффект, выбор цели | [Правила «Хогвартса»](apps/hogwarts/src/rules.ts), [способности](apps/hogwarts/src/abilities.ts), [эффекты](apps/hogwarts/src/effects.ts) |
 | Поле, закрытые руки, совместный выбор, боты | [Настольный «Парк»](apps/anatomy-board/README.md), [конфигурация](apps/anatomy-board/src/engine.ts), [выбор и обмен](apps/anatomy-board/src/decisions.ts), [видимость](apps/anatomy-board/src/view.ts), [стратегия](apps/anatomy-board/src/bot.ts) |
 | Комнаты и предварительный показ хода | [Сетевой пакет](packages/multiplayer/README.md), [комната «Парка»](apps/anatomy-board/src/room.ts), [проверка кадров](apps/anatomy-board/src/online.ts) |
