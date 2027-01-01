@@ -1,5 +1,7 @@
 export type RoomStatus = {
   team: string[]; bots: string[]; host: string; me: string; present: string[]; started: boolean
+  /** The game no longer requires input from any of the missing guests. */
+  canContinue?: true
 }
 
 export type Frame<View = { log: readonly string[] }, Settings extends object = {}, Animation extends object = {}> = {
@@ -45,7 +47,13 @@ export abstract class HostedRoom<View, Settings extends object = {}, Animation e
   }
 
   get guests() { return this.team.filter(id => id !== this.host && !this.bots.has(id)) }
-  get ready() { return this.present.size === this.team.length - this.bots.size }
+  private get allPresent() { return this.present.size === this.team.length - this.bots.size }
+  get ready() {
+    if (this.allPresent) return true
+    if (!this.started) return false
+    const absent = this.team.flatMap((id, i) => this.present.has(id) || this.bots.has(id) ? [] : [i])
+    return this.canContinueWithout(absent)
+  }
   get started() { return this.running }
 
   setPresent(id: string, online: boolean) {
@@ -63,6 +71,9 @@ export abstract class HostedRoom<View, Settings extends object = {}, Animation e
   protected abstract apply(seat: number, moveId: string): boolean
   protected abstract project(seat: number, animate: boolean): { view: View } & Partial<Animation>
   protected abstract snapshot(): unknown
+
+  /** Games with player elimination may opt in after the match starts. */
+  protected canContinueWithout(_absent: readonly number[]): boolean { return false }
 
   play(id: string, revision: number, moveId: string) {
     if (!this.started || !this.ready || !this.present.has(id) || revision !== this.revision) return false
@@ -94,6 +105,7 @@ export abstract class HostedRoom<View, Settings extends object = {}, Animation e
     const status = {
       ...this.settings, team: [...this.team], bots: [...this.bots], host: this.host, me,
       present: [...this.present], started: this.started,
+      ...(!this.allPresent && this.ready ? { canContinue: true as const } : {}),
     }
     const projection: { view?: View } & Partial<Animation> = this.started
       ? this.project(this.team.indexOf(me), animate) : {}

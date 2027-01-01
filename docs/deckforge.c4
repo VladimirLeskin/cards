@@ -68,13 +68,13 @@ model {
     }
 
     room = code 'Комната игры' {
-      description 'apps/<игра>/src/room.ts. Наследник HostedRoom сопоставляет место и действие, готовит кадр для каждого участника.'
+      description 'Наследник HostedRoom сопоставляет место и действие, готовит кадр для каждого участника. В «Дураке» см. src/online.ts, в «Парке» и «Хогвартсе» — src/room.ts.'
     }
     multiplayer = library '@deckforge/multiplayer' {
-      description 'Приглашение, привязка участника к месту, доставка команды, ревизии и переподключение. Используют «Парк» и «Хогвартс».'
+      description 'Вход по ссылке, доставка команд и переподключение. В «Парке» и «Хогвартсе» гости выбирают героев. В «Дураке» ведущий назначает места по порядку и разрешает вышедшим закрыть игру.'
     }
     platform = library '@deckforge/platform' {
-      description 'Запуск, приглашения и личные сохранения. Адаптеры браузера, VK и Яндекс Игр. Подключён в «Хогвартсе».'
+      description 'Запуск, приглашения и личные сохранения. «Дурак» использует браузерный адаптер. «Хогвартс» также поддерживает VK и Яндекс Игры.'
     }
 
     engine = library '@deckforge/engine' {
@@ -288,7 +288,7 @@ views {
 
   dynamic view networkMove {
     title '08 · Подтверждение хода гостя'
-    description 'Успешный ход в apps/anatomy-board или apps/hogwarts. Ведущий определяет место по отправителю. Старую или недопустимую команду отклоняют без смены позиции.'
+    description 'Успешный ход в apps/anatomy-board, apps/hogwarts или apps/durak. Ведущий определяет место по отправителю. Старую или недопустимую команду отклоняют без смены позиции.'
     variant sequence
     include app.table, app.multiplayer, app.room, app.host, app.engine.match
 

@@ -19,9 +19,11 @@ export type Setup<S extends object> = {
 }
 
 export type Rules<S extends object> = {
+  /** Seat the host first, followed by human guests in order, without a character picker. */
+  fixedSeats?: boolean
   heroes: readonly string[]
   limits: { min: number; max: number }
-  isSettings: (value: unknown) => value is S
+  isSettings: (value: unknown, playerCount: number) => value is S
 }
 
 // Only the host knows which authenticated sender owns a seat. Never include
@@ -35,11 +37,14 @@ const unique = (list: unknown[]) => new Set(list).size === list.length
 const fits = (size: number, limits: Rules<object>['limits']) => size >= limits.min && size <= limits.max
 
 export function isLobby<S extends object>(value: unknown, rules: Rules<S>): value is Lobby<S> {
-  if (!record(value) || !rules.isSettings(value.settings)) return false
+  if (!record(value)) return false
   const { host, bots, slots, present, me, ready } = value
-  if (!Array.isArray(slots) || !fits(slots.length, rules.limits) || !text(host) ||
+  if (!Array.isArray(slots) || !fits(slots.length, rules.limits) ||
+    !rules.isSettings(value.settings, slots.length) || !text(host) ||
     !Array.isArray(bots) || !Array.isArray(present)) return false
   const filled = slots.filter(hero => hero !== null)
+  if (rules.fixedSeats && (slots[0] !== host || bots.length ||
+    slots.some((id, i) => id !== null && id !== rules.heroes[i]))) return false
   return unique(filled) && filled.every(hero => text(hero) && rules.heroes.includes(hero)) &&
     unique([...bots, ...present]) && [...bots, ...present].every(hero => filled.includes(hero)) &&
     present.includes(host) && slots.length - bots.length >= 2 &&
@@ -49,6 +54,7 @@ export function isLobby<S extends object>(value: unknown, rules: Rules<S>): valu
 
 export function prepare<S extends object>(setup: Setup<S>, rules: Rules<S>): Seats<S> {
   const { team, host, settings, seed, bots = new Set() } = setup
+  if (rules.fixedSeats && team.some((id, i) => id !== rules.heroes[i])) throw Error('Неверный порядок мест')
   if (!unique([...team]) || !team.every(hero => rules.heroes.includes(hero)) ||
       [...bots].some(hero => !team.includes(hero)) || !team.includes(host) || bots.has(host))
     throw Error('Некорректный состав комнаты')
@@ -59,12 +65,14 @@ export function prepare<S extends object>(setup: Setup<S>, rules: Rules<S>): Sea
 }
 
 export function readSeats<S extends object>(value: unknown, rules: Rules<S>): Seats<S> {
-  if (record(value) && rules.isSettings(value.settings) && natural(value.seed) && Array.isArray(value.seats)
-    && fits(value.seats.length, rules.limits)) {
+  if (record(value) && natural(value.seed) && Array.isArray(value.seats)
+    && fits(value.seats.length, rules.limits) && rules.isSettings(value.settings, value.seats.length)) {
     const seats = value.seats
     const used = seats.filter(s => s !== null)
     if (used.every(s => record(s) && text(s.hero) && rules.heroes.includes(s.hero) &&
       (s.peer === 'bot' || s.peer === 'host' || peerId(s.peer))) &&
+      (!rules.fixedSeats || (seats[0]?.peer === 'host' &&
+        seats.every((seat, i) => !seat || (seat.peer !== 'bot' && seat.hero === rules.heroes[i])))) &&
       unique(used.map(s => s.hero)) && unique(used.filter(s => s.peer !== 'bot').map(s => s.peer)) &&
       used.some(s => s.peer === 'host') && seats.length - used.filter(s => s.peer === 'bot').length >= 2)
       return { seats, seed: value.seed, settings: value.settings }
